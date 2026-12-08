@@ -38,7 +38,7 @@ func (g *gateway) adminHandler() http.Handler {
 	return mux
 }
 
-// statusMeta faz o painel ler o /status real em vez da simulação.
+// statusMeta aponta o painel para o /status do gateway.
 var statusMeta = []byte(`<meta name="status-url" content="/status">`)
 
 func uiHandler(dir string) http.Handler {
@@ -46,6 +46,9 @@ func uiHandler(dir string) http.Handler {
 	index := filepath.Join(dir, "index.html")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/ui/" && r.URL.Path != "/ui/index.html" {
+			// Sem isto o navegador reaproveita JS/CSS antigos por heurística depois de
+			// um redeploy. no-cache revalida pelo Last-Modified (304 se não mudou).
+			w.Header().Set("Cache-Control", "no-cache")
 			files.ServeHTTP(w, r)
 			return
 		}
