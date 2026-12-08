@@ -6,6 +6,7 @@ import { pickSource, staticSource } from './source.js';
 const $ = (id) => document.getElementById(id);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const fmtRps = (r) => (r == null ? '—' : r.toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
 
 function statusText(a) {
   if (a.state === 'waking') return `acordando · segurando ${a.activeRequests}`;
@@ -42,12 +43,16 @@ function updateLevels(st) {
     }
   }
 }
+// Há tráfego se há requisição em andamento agora ou se houve nos últimos 10 s (requestsPerSecond).
+// Só activeRequests não basta: requisições reais duram milissegundos e a busca é a cada 2 s.
+const busy = (a) => a.activeRequests > 0 || (a.requestsPerSecond ?? 0) > 0;
+const packets = (a) => (!busy(a) ? 0 : (a.requestsPerSecond ?? 0) >= 5 ? 2 : 1);
 function link(a, b, state, packets = 0, delay = 0) {
   return arrow(P(...a.c), P(...b.c), { state, trim: [a.r, b.r], packets, delay });
 }
 function drawScene(st) {
   const svg = $('scene');
-  const s = st.apps.map((a) => `${a.namespace}/${a.name}:${a.state}:${a.activeRequests > 0 ? 1 : 0}:${a.readyReplicas}/${a.desiredReplicas}`).join('|');
+  const s = st.apps.map((a) => `${a.namespace}/${a.name}:${a.state}:${packets(a)}:${a.readyReplicas}/${a.desiredReplicas}`).join('|');
   if (s === sig) { // só textos mudaram: atualiza no lugar, sem reiniciar animações
     svg.querySelector('[data-k="gw"]').textContent = gwCaption(st);
     for (const a of st.apps) { const el = svg.querySelector(`[data-k="st-${CSS.escape(a.name)}"]`); if (el) el.textContent = statusText(a); }
@@ -62,7 +67,7 @@ function drawScene(st) {
   let cur = 0;
   for (const grp of groups) { grp.x = cur; cur += (grp.apps.length - 1) * g + 7; }
   const span = Math.max(3, cur - 4), mid = span / 2;
-  const any = st.apps.some((a) => a.activeRequests > 0);
+  const any = st.apps.some(busy), flowAll = Math.max(0, ...st.apps.map(packets));
   const pieces = [], links = [];
 
   pieces.push({ layer: 'plate', depth: -2000, labels: [], svg: plate({ x: -1.8, y: -5.2, w: span + 3.6, d: 16.6, tone: 'cluster' }) });
@@ -72,15 +77,15 @@ function drawScene(st) {
   const caddy = Caddy({ x: mid - 1.05, y: 13.4 });
   const gw = Gateway({ x: mid - 1.95, y: 7.6, apps: st.apps, caption: gwCaption(st), nodePort: st.gateway.nodePort });
   pieces.push(client, caddy, gw);
-  links.push(link(client, caddy, any ? 'on' : 'idle', any ? 1 : 0), link(caddy, gw, any ? 'on' : 'idle', any ? 1 : 0, 0.4));
+  links.push(link(client, caddy, any ? 'on' : 'idle', flowAll), link(caddy, gw, any ? 'on' : 'idle', flowAll, 0.4));
 
   groups.flatMap((grp) => grp.apps.map((a, j) => [a, grp.x + j * g])).forEach(([a, ax]) => {
     const svc = Service({ x: ax + 0.4, y: 1.9, app: a });
     const dep = Deployment({ x: ax, y: -3.6, app: a, statusText: statusText(a) });
     pieces.push(svc, ...dep);
-    const flow = a.activeRequests > 0, hold = a.state === 'waking';
-    links.push(link(gw, svc, hold ? 'hold' : flow ? 'on' : 'idle', flow && !hold ? 1 : 0, 0.8));
-    links.push(link(svc, dep[1], hold ? 'hold' : flow ? 'on' : 'idle', flow && !hold ? 1 : 0, 1.2));
+    const flow = busy(a), hold = a.state === 'waking', n = hold ? 0 : packets(a);
+    links.push(link(gw, svc, hold ? 'hold' : flow ? 'on' : 'idle', n, 0.8));
+    links.push(link(svc, dep[1], hold ? 'hold' : flow ? 'on' : 'idle', n, 1.2));
   });
 
   // rótulo do cluster no canto frontal esquerdo
@@ -107,7 +112,7 @@ function useCell(a, k, fmt) {
   const pct = cap ? (u / cap) * 100 : null;
   const hotPod = a.pods.some((p) => p.usage?.[k] != null && per && p.usage[k] / per > 0.85);
   return `<td class="use"><span class="uv"><span class="meter${pct > 85 ? ' hot' : ''}"><i style="width:${Math.max(2, Math.min(100, pct ?? 0)).toFixed(1)}%"></i></span><span class="num">${fmt(u)}</span></span>`
-    + `<small>${pct != null ? `${Math.round(pct)}% de ${esc(limTxt)}` : esc(limTxt)}${hotPod ? ' · <b class="warn">pod perto do limite</b>' : ''}</small></td>`;
+    + `<small>${pct != null ? `${Math.round(pct)}% do limite (${esc(limTxt)})` : esc(limTxt)}${hotPod ? ' · <b class="warn">pod perto do limite</b>' : ''}</small></td>`;
 }
 
 function drawPanels(st, src) {
@@ -121,7 +126,7 @@ function drawPanels(st, src) {
   $('m-wake').textContent = wake.length;
   $('m-off').textContent = off.length;
   $('m-off-who').textContent = stopping.length ? `${stopping.map((a) => a.name).join(', ')} desligando agora` : 'escalados para 0';
-  $('m-req').textContent = rps == null ? '—' : rps.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  $('m-req').textContent = fmtRps(rps);
   $('m-req-sub').textContent = req ? `${plural(req, 'em andamento', 'em andamento')} agora` : 'média dos últimos 10 s';
   const use = st.apps.reduce((u, a) => ({ cpu: u.cpu + (a.usage?.cpu || 0), memory: u.memory + (a.usage?.memory || 0), any: u.any || !!a.usage }), { cpu: 0, memory: 0, any: false });
   $('m-cpu').textContent = use.any ? showCpu(use.cpu) : '—';
@@ -147,7 +152,7 @@ function drawPanels(st, src) {
     return `<tr><td><b>${esc(a.name)}</b><small class="ns">${esc(a.namespace)}</small></td><td class="mono">${esc(a.host)}</td><td class="num">${esc(a.port)}</td>`
       + `<td><span class="chip c-${STATE[a.state].tone}">${STATE[a.state].text}</span></td>`
       + `<td class="num">${a.readyReplicas}/${a.desiredReplicas}</td>${useCell(a, 'cpu', showCpu)}${useCell(a, 'memory', fmtMem)}`
-      + `<td class="num">${a.activeRequests}</td><td><span class="idle">${bar}</span></td></tr>`;
+      + `<td class="num">${fmtRps(a.requestsPerSecond)}${a.activeRequests ? `<small class="sub">${a.activeRequests} em andamento</small>` : ''}</td><td><span class="idle">${bar}</span></td></tr>`;
   }).join('') || '<tr><td colspan="9" class="muted">Nenhum app com a label gateway=enabled foi encontrado.</td></tr>';
 }
 

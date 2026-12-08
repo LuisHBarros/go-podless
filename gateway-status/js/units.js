@@ -18,22 +18,22 @@ export function parseMem(q) {
   return parseFloat(m[1]) * (m[2] ? MEM[m[2]] : 1);
 }
 
-/** 180 → "180m", 2300 → "2.3" (cores). */
-export function fmtCpu(mc) {
-  if (mc == null) return '—';
-  return mc < 1000 ? `${Math.round(mc)}m` : `${(mc / 1000).toFixed(mc < 10000 ? 1 : 0).replace(/\.0$/, '')}`;
-}
-/** bytes → "210Mi" ou "3.1Gi". */
-export function fmtMem(b) {
-  if (b == null) return '—';
-  const mi = b / MEM.Mi;
-  return mi < 1024 ? `${Math.round(mi)}Mi` : `${(mi / 1024).toFixed(1).replace(/\.0$/, '')}Gi`;
-}
+// Exibição no estilo do btop: CPU em % de um núcleo (100% = 1 core, pode passar de 100%)
+// e memória em KB, MB, GB (base 1024, como o btop).
 
-/** Para leitura: 180 → "180m", 1000 → "1 core", 4400 → "4.4 cores". */
+const num = (v) => (v < 10 ? v.toFixed(1) : String(Math.round(v))).replace(/\.0$/, '');
+
+/** millicores → % de um núcleo: 12 → "1.2%", 500 → "50%", 2300 → "230%". */
 export function showCpu(mc) {
   if (mc == null) return '—';
-  if (mc < 1000) return fmtCpu(mc);
-  const v = fmtCpu(mc);
-  return `${v} ${v === '1' ? 'core' : 'cores'}`;
+  return `${num(mc / 10)}%`;
+}
+
+/** bytes → "512 KB", "101 MB", "1.2 GB" (base 1024). */
+export function fmtMem(b) {
+  if (b == null) return '—';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = b, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${num(v)} ${units[i]}`;
 }

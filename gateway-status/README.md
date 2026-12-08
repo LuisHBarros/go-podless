@@ -10,8 +10,8 @@ Frontend estático (HTML, CSS e JavaScript em módulos ES, sem build) que mostra
 | `css/app.css` | Tema claro/escuro e cores dos estados (`.t-run`, `.t-wake`, `.t-off`…) |
 | `js/iso.js` | Primitivas isométricas: `P` (projeção), `box`, `roundBox`, `container`, `topIcon`, `flatIcon`, `plate`, `shadow`, `pill`, `arrow`, `label` |
 | `js/k8s.js` | Ícones (`ICONS`: internet, caddy, gateway) e componentes: `Node`, `Hero` (bloco com ícone e nome retos no centro; `round: true` arredonda os cantos), `Gateway` (aparelho de rede com uma luz por app no painel), `Client` (globo), `Caddy` (cadeado), `Gateway`, `Namespace`, `Service` (disco com anel de endpoints), `Deployment`, `Pod` (container de carga, um por réplica, empilhados de 4 em 4 até 12; acima disso mostra "+N pods fora da pilha") |
-| `js/units.js` | Quantidades do Kubernetes: `parseCpu`, `parseMem`, `fmtCpu`, `fmtMem`, `showCpu` |
-| `js/source.js` | Fontes de dados: `mockSource`, `httpSource`, `staticSource`, `normalize`, `pickSource` |
+| `js/units.js` | Quantidades do Kubernetes: `parseCpu`, `parseMem` (lê o formato do Kubernetes), `showCpu`, `fmtMem` (mostra no estilo do btop: CPU em % de um núcleo, memória em KB/MB/GB, base 1024) |
+| `js/source.js` | Fontes de dados: `httpSource`, `staticSource`, `normalize`, `pickSource` |
 | `js/app.js` | Monta a cena a partir do status e atualiza cartões e tabela |
 | `status.example.json` | Contrato do `/status` com exemplo dos três estados |
 
@@ -21,7 +21,7 @@ Frontend estático (HTML, CSS e JavaScript em módulos ES, sem build) que mostra
 2. Aponte a página para o endpoint, de um destes jeitos:
    - `<meta name="status-url" content="/status">` no `<head>` do `index.html`;
    - ou abra com `?status=/status`.
-3. Sem nenhum dos dois, a página roda a simulação. A busca é a cada 2 s (`httpSource(url, { intervalMs })`).
+3. Sem nenhum dos dois, a página lê `/status` na mesma origem. A busca é a cada 2 s (`httpSource(url, { intervalMs })`).
 
 Se o `/status` estiver em outra origem, o gateway precisa mandar `Access-Control-Allow-Origin`.
 

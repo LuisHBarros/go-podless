@@ -162,6 +162,7 @@ td small.ns{display:block;font-size:13px;color:var(--run);font-weight:400}
 .meter.hot i{background:#d7263d}
 td.use{text-align:right;white-space:nowrap}
 td.use small{display:block;font-size:13px;color:var(--mute)}
+td small.sub{display:block;font-size:13px;color:var(--mute);font-weight:400}
 .uv{display:inline-flex;align-items:center;gap:8px}
 .uv .meter{width:64px}
 .warn{color:light-dark(#b3172d,#ff8593);font-weight:500}
@@ -173,5 +174,4 @@ pre{overflow-x:auto;background:light-dark(#f4f5f6,#17181b);border:1px solid var(
 textarea{width:100%;min-height:200px;font:14px/1.5 "Geist Mono",ui-monospace,monospace;padding:10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}
 .fields td:first-child{white-space:nowrap}
-footer{color:var(--mute);font-size:14px;margin-top:28px}
 @media(max-width:600px){.stack td.use{flex-wrap:wrap}.stack td.use small{flex-basis:100%;white-space:normal}table{font-size:14px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute)}.stack td:empty{display:none}.idle{justify-content:flex-end}}

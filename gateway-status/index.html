@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Status do gateway</title>
-<meta name="claude:search" content="Painel de status de um gateway que liga e desliga apps no Kubernetes (K3s) sob demanda. Mostra uma maquete isométrica do cluster com Internet (um globo), Caddy (um cadeado), gateway (um aparelho de rede com uma luz por app), uma placa por namespace, Services, Deployments e pods desenhados como containers de carga que enchem conforme o uso de CPU e memória, ligados, acordando, desligando ou desligados, com setas animadas de requisições, cartões de métricas e tabela de apps. Usa dados simulados e aceita colar o JSON do endpoint /status.">
-<!-- Para ler o gateway real: <meta name="status-url" content="/status"> ou abra com ?status=/status -->
+<meta name="claude:search" content="Painel de status de um gateway que liga e desliga apps no Kubernetes (K3s) sob demanda. Mostra uma maquete isométrica do cluster com Internet (um globo), Caddy (um cadeado), gateway (um aparelho de rede com uma luz por app), uma placa por namespace, Services, Deployments e pods desenhados como containers de carga que enchem conforme o uso de CPU e memória, ligados, acordando, desligando ou desligados, com setas animadas de requisições, cartões de métricas e tabela de apps. Lê o endpoint /status do gateway e aceita colar um JSON.">
+<!-- Lê /status por padrão; para outra URL: <meta name="status-url" content="..."> ou abra com ?status=... -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -18,10 +18,10 @@
     <div>
       <h1>Status do gateway</h1>
       <p id="summary">Carregando o status dos apps…</p>
-      <div class="meta"><span class="badge" id="src">Dados simulados</span><span id="updated"></span></div>
+      <div class="meta"><span class="badge" id="src">Conectando…</span><span id="updated"></span></div>
     </div>
     <div class="controls">
-      <button id="replay" type="button">Repetir</button>
+      <button id="replay" type="button">Atualizar</button>
       <button id="pause" type="button" aria-pressed="false">Pausar</button>
     </div>
   </header>
@@ -53,7 +53,7 @@
     <h2>Apps registrados</h2>
     <div class="panel">
       <table class="stack">
-        <thead><tr><th>App</th><th>Host</th><th class="num">Porta</th><th>Estado</th><th class="num">Réplicas</th><th class="num">CPU em uso</th><th class="num">Memória em uso</th><th class="num">Ativas</th><th class="num">Desliga em</th></tr></thead>
+        <thead><tr><th>App</th><th>Host</th><th class="num">Porta</th><th>Estado</th><th class="num">Réplicas</th><th class="num">CPU em uso</th><th class="num">Memória em uso</th><th class="num">Req/s</th><th class="num">Desliga em</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -86,13 +86,12 @@
     </details>
     <details>
       <summary>Testar com um JSON seu</summary>
-      <p>Cole a saída de <code>curl localhost:8080/status</code> para ver a cena com os seus apps. A simulação para enquanto o JSON colado estiver na tela.</p>
+      <p>Cole a saída de <code>curl localhost:8080/status</code> para ver a cena com os seus apps. A leitura ao vivo para enquanto o JSON colado estiver na tela.</p>
       <label for="paste" class="muted">JSON do /status</label>
       <textarea id="paste" spellcheck="false"></textarea>
-      <div class="row"><button id="apply" type="button">Mostrar este JSON</button><button id="back" type="button">Voltar à simulação</button><span id="paste-msg" class="muted" aria-live="polite"></span></div>
+      <div class="row"><button id="apply" type="button">Mostrar este JSON</button><button id="back" type="button">Voltar ao vivo</button><span id="paste-msg" class="muted" aria-live="polite"></span></div>
     </details>
   </section>
-  <footer>Simulação de 45 segundos: agenda recebe uma requisição e acorda; fotos completa 10 minutos ocioso, passa por desligando enquanto o pod encerra e termina desligado. Os números são de exemplo.</footer>
 </div>
 <script type="module" src="js/app.js"></script>
 </body>

@@ -261,7 +261,7 @@ export function podLevel(pod, limits) {
 export function podTip(pod, limits) {
   if (!pod) return '';
   const u = pod.usage;
-  return `${pod.name}${u ? ` · CPU ${showCpu(u.cpu)} de ${showCpu(limits.cpu)} · memória ${fmtMem(u.memory)} de ${fmtMem(limits.memory)}` : ' · sem métricas ainda'}`;
+  return `${pod.name}${u ? ` · CPU ${showCpu(u.cpu)} (limite ${showCpu(limits.cpu)}) · memória ${fmtMem(u.memory)} (limite ${fmtMem(limits.memory)})` : ' · sem métricas ainda'}`;
 }
 
 /** Estado de cada réplica: as prontas ligadas, as que faltam iniciando. */
