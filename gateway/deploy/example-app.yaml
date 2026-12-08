@@ -1,0 +1,48 @@
+# App de exemplo publicado pelo gateway. O Service tem o mesmo nome do Deployment.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: books
+  namespace: default
+  labels:
+    gateway: enabled
+  annotations:
+    gateway/host: books.site.com
+    gateway/port: "8000"
+    gateway/replicas: "3"   # opcional: réplicas ao acordar (padrão 1, máx. 10)
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: books
+  template:
+    metadata:
+      labels:
+        app: books
+    spec:
+      containers:
+        - name: books
+          image: dev.local/books:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 1
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: books
+  namespace: default
+spec:
+  selector:
+    app: books
+  ports:
+    - port: 8000
+      targetPort: 8000
