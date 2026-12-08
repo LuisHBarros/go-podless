@@ -1,0 +1,13 @@
+# Binaries
+/gateway/gateway
+*.exe
+*.test
+*.out
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Env
+.env
