@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Status do gateway</title>
+<meta name="claude:search" content="Painel de status de um gateway que liga e desliga apps no Kubernetes (K3s) sob demanda. Mostra uma maquete isométrica do cluster com Internet (um globo), Caddy (um cadeado), gateway (um aparelho de rede com uma luz por app), uma placa por namespace, Services, Deployments e pods desenhados como containers de carga que enchem conforme o uso de CPU e memória, ligados, acordando, desligando ou desligados, com setas animadas de requisições, cartões de métricas e tabela de apps. Usa dados simulados e aceita colar o JSON do endpoint /status.">
+<!-- Para ler o gateway real: <meta name="status-url" content="/status"> ou abra com ?status=/status -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Status do gateway</h1>
+      <p id="summary">Carregando o status dos apps…</p>
+      <div class="meta"><span class="badge" id="src">Dados simulados</span><span id="updated"></span></div>
+    </div>
+    <div class="controls">
+      <button id="replay" type="button">Repetir</button>
+      <button id="pause" type="button" aria-pressed="false">Pausar</button>
+    </div>
+  </header>
+
+  <div class="cards" aria-live="polite">
+    <div class="card k-run"><span>Ligados</span><b id="m-on">–</b><small>com réplica pronta</small></div>
+    <div class="card k-wake"><span>Acordando</span><b id="m-wake">–</b><small id="m-wake-who">nenhum</small></div>
+    <div class="card"><span>Desligados</span><b id="m-off">–</b><small id="m-off-who">escalados para 0</small></div>
+    <div class="card"><span>Requisições por segundo</span><b id="m-req">–</b><small id="m-req-sub">média dos últimos 10 s</small></div>
+    <div class="card"><span>CPU em uso</span><b id="m-cpu">–</b><small id="m-mem">–</small></div>
+    <div class="card"><span>Próximo desligamento</span><b id="m-next">–</b><small id="m-next-who">–</small></div>
+  </div>
+
+  <div class="stage">
+    <div class="scroll"><svg id="scene" role="img" aria-label="Diagrama isométrico do cluster: Internet, Caddy, gateway e os apps de cada namespace com seus estados"></svg></div>
+    <div class="legend">
+      <span><i class="l-run"></i>ligado</span>
+      <span><i class="l-wake"></i>acordando ou réplica iniciando</span>
+      <span><i class="l-stop"></i>desligando</span>
+      <span><i class="l-off"></i>desligado</span>
+      <span><i class="l-pkt"></i>requisição</span>
+      <span><i class="l-hold"></i>segurada até a porta responder</span>
+      <span><i class="l-lvl"></i>nível do container = uso do pod (o maior entre CPU e memória)</span>
+    </div>
+  </div>
+  <p id="err" hidden></p>
+
+  <section>
+    <h2>Apps registrados</h2>
+    <div class="panel">
+      <table class="stack">
+        <thead><tr><th>App</th><th>Host</th><th class="num">Porta</th><th>Estado</th><th class="num">Réplicas</th><th class="num">CPU em uso</th><th class="num">Memória em uso</th><th class="num">Ativas</th><th class="num">Desliga em</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Endpoint /status</h2>
+    <details>
+      <summary>Formato esperado do JSON</summary>
+      <p>O gateway já lista os Deployments para a descoberta, então quase tudo sai do que ele tem em memória. O uso de CPU e memória vem do metrics-server do K3s e pede uma regra a mais na Role do gateway: <code>get</code> e <code>list</code> em <code>pods</code> do grupo <code>metrics.k8s.io</code>. <code>state</code> é opcional: sem ele, a tela deduz pelo número de réplicas.</p>
+      <div class="scroll"><table class="fields">
+        <thead><tr><th>Campo</th><th>Tipo</th><th>De onde vem</th></tr></thead>
+        <tbody>
+          <tr><td><code>apps[].name</code>, <code>host</code>, <code>port</code></td><td>texto, número</td><td>Nome do Deployment e annotations <code>gateway/host</code> e <code>gateway/port</code></td></tr>
+          <tr><td><code>apps[].state</code></td><td><code>running</code> | <code>waking</code> | <code>stopping</code> | <code>stopped</code></td><td>Desejadas 0 e prontas 0 = stopped; desejadas 0 com pod ainda de pé = stopping; desejadas ≥ 1 e prontas 0 = waking; prontas ≥ 1 = running</td></tr>
+          <tr><td><code>readyReplicas</code>, <code>desiredReplicas</code></td><td>número</td><td><code>status.readyReplicas</code> e <code>spec.replicas</code> do Deployment</td></tr>
+          <tr><td><code>activeRequests</code></td><td>número</td><td>Contador de requisições em andamento no proxy</td></tr>
+          <tr><td><code>requestsPerSecond</code></td><td>número ou ausente</td><td>Requisições terminadas por segundo, média dos últimos 10 s fechados (1 casa decimal). Sem o campo, o cartão mostra —</td></tr>
+          <tr><td><code>lastRequestAt</code></td><td>data ISO ou null</td><td>Fim da última requisição</td></tr>
+          <tr><td><code>idleShutdownInSeconds</code></td><td>número ou null</td><td>idleTimeout menos o tempo ocioso; null se houver requisições ativas ou se estiver desligado</td></tr>
+          <tr><td><code>resources.limits.cpu</code>, <code>memory</code></td><td>texto</td><td>Limites do primeiro container, como estão no manifesto</td></tr>
+          <tr><td><code>apps[].pods[]</code></td><td>lista</td><td><code>name</code>, <code>ready</code> e <code>usage</code> de cada pod do Deployment. <code>usage</code> vem de <code>metrics.k8s.io</code> e é opcional</td></tr>
+          <tr><td><code>apps[].usage.cpu</code>, <code>memory</code></td><td>texto ou ausente</td><td>Soma do uso dos pods. Se não vier, a tela soma <code>pods[].usage</code></td></tr>
+          <tr><td><code>apps[].namespace</code></td><td>texto</td><td>Namespace do Deployment. A cena desenha uma placa por namespace. Se não vier, usa o primeiro de <code>gateway.namespaces</code></td></tr>
+          <tr><td><code>gateway.*</code></td><td>objeto</td><td>Namespaces observados (<code>namespaces</code>), NodePort e timeout de ociosidade</td></tr>
+        </tbody>
+      </table></div>
+      <div class="row"><button id="copy" type="button">Copiar</button><span class="muted">Exemplo completo, também em status.example.json</span></div>
+      <pre id="example"></pre>
+    </details>
+    <details>
+      <summary>Testar com um JSON seu</summary>
+      <p>Cole a saída de <code>curl localhost:8080/status</code> para ver a cena com os seus apps. A simulação para enquanto o JSON colado estiver na tela.</p>
+      <label for="paste" class="muted">JSON do /status</label>
+      <textarea id="paste" spellcheck="false"></textarea>
+      <div class="row"><button id="apply" type="button">Mostrar este JSON</button><button id="back" type="button">Voltar à simulação</button><span id="paste-msg" class="muted" aria-live="polite"></span></div>
+    </details>
+  </section>
+  <footer>Simulação de 45 segundos: agenda recebe uma requisição e acorda; fotos completa 10 minutos ocioso, passa por desligando enquanto o pod encerra e termina desligado. Os números são de exemplo.</footer>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
