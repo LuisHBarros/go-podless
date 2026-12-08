@@ -1,0 +1,105 @@
+// Gateway scale-to-zero para K3s: identifica o app pelo Host, escala o
+// Deployment para 1 quando chega requisição, segura a requisição até o pod
+// responder e escala para 0 depois de um tempo sem uso.
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
+	metricsclient "k8s.io/metrics/pkg/client/clientset/versioned"
+)
+
+func main() {
+	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
+	cfg, err := loadConfig(os.LookupEnv)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	rc, err := restConfig()
+	if err != nil {
+		log.Fatal(err)
+	}
+	k8s, err := kubernetes.NewForConfig(rc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	mc, err := metricsclient.NewForConfig(rc)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	g := newGateway(cfg, k8s, nil, newMetricsCache(mc, cfg.MetricsTTL))
+	cc, err := newClusterCache(k8s, cfg.Namespaces, cfg.DiscoveryInterval, g.rebuild)
+	if err != nil {
+		log.Fatal(err)
+	}
+	g.cache = cc
+	cc.start(ctx)
+
+	syncCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	ok := cc.waitForSync(syncCtx)
+	cancel()
+	if !ok {
+		log.Fatal("cache do Kubernetes não sincronizou; confira o RBAC em cada namespace de GATEWAY_NAMESPACES")
+	}
+	g.rebuild()
+	log.Printf("observando %s; %d app(s); ocioso após %s", strings.Join(cfg.Namespaces, ", "), len(g.snapshot()), cfg.IdleTimeout)
+
+	if cfg.UIDir != "" {
+		if _, err := os.Stat(cfg.UIDir); err != nil {
+			log.Printf("painel indisponível: %v", err)
+		}
+	}
+
+	go g.reap(ctx)
+
+	servers := []*http.Server{
+		{Addr: cfg.Addr, Handler: g, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute},
+		{Addr: cfg.AdminAddr, Handler: g.adminHandler(), ReadHeaderTimeout: 10 * time.Second},
+	}
+	var wg sync.WaitGroup
+	for _, s := range servers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			log.Printf("ouvindo em %s", s.Addr)
+			if err := s.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("%s: %v", s.Addr, err)
+				stop()
+			}
+		}()
+	}
+
+	<-ctx.Done()
+	log.Print("encerrando")
+	shutdown, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	for _, s := range servers {
+		_ = s.Shutdown(shutdown)
+	}
+	wg.Wait()
+}
+
+// restConfig usa a ServiceAccount dentro do cluster, ou KUBECONFIG fora dele.
+func restConfig() (*rest.Config, error) {
+	if path := os.Getenv("KUBECONFIG"); path != "" {
+		return clientcmd.BuildConfigFromFlags("", path)
+	}
+	return rest.InClusterConfig()
+}
