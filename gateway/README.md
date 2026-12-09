@@ -1,99 +1,118 @@
-# Gateway scale-to-zero (K3s)
+# Gateway internals
 
-Identifica o app pelo `Host`, escala o Deployment para 1 quando chega requisição, segura a requisição até o pod responder (máx. 1 min) e escala para 0 depois de 10 min sem requisições ativas. Também serve o `/status` e o painel `gateway-status`.
+How the Go gateway works inside. To deploy, configure and use it, see the [root README](../README.md).
 
-```
-*.site.com → Caddy (HTTPS) → gateway :8080 (NodePort 30080) → <app>.<namespace>.svc.cluster.local:<porta>
-painel     → Caddy (HTTPS) → gateway :8081 (NodePort 30081) → /ui/ e /status
-```
+## Watch-based cache
 
-## Arquivos
+[`cache.go`](cache.go) runs two informers per watched namespace:
 
-| Arquivo | O que faz |
-|---|---|
-| `main.go` | Configuração do cliente, dois servidores HTTP, encerramento gracioso (SIGTERM) |
-| `config.go` | Variáveis de ambiente |
-| `cache.go` | Informers (watch) de Deployments `gateway=enabled` e Pods, por namespace |
-| `gateway.go` | Rotas por host, proxy, acordar (scale 0→1), reaper (scale →0) |
-| `status.go` | `/status` no formato de `gateway-status/status.example.json`, métricas do metrics-server com cache |
-| `admin.go` | Porta de administração: `/ui/`, `/status`, `/healthz`, `/readyz` |
-| `gateway_test.go` | Testes com fake clientset |
-| `Dockerfile` | Imagem distroless com o binário e o painel |
-| `deploy/rbac.yaml` | ServiceAccount, Role e RoleBinding |
-| `deploy/gateway.yaml` | Deployment (1 réplica, Recreate) e Service NodePort 30080/30081 |
-| `deploy/example-app.yaml` | App de exemplo (`books`) |
+- **Deployments** filtered by `gateway=enabled`;
+- **all Pods**, because pods do not inherit the Deployment's label.
 
-## O que mudou em relação ao protótipo
+Every Deployment event calls `rebuild()` ([`gateway.go`](gateway.go)), which recomputes the
+host → app table. An app whose namespace/name, port and selector did not change keeps its
+`*app` value, and so keeps its counters. The test `TestDiscovery` checks this:
 
-- **Cache por watch.** Com o app ligado, a requisição não chama a API do Kubernetes: o estado vem dos informers. A API só é chamada para escalar. O reaper também só consulta quem o cache mostra ligado. A descoberta de apps novos ou removidos chega na hora pelo watch (o resync de 15 s é só garantia).
-- **Vários namespaces** (`GATEWAY_NAMESPACES`), com o Service chamado por `<nome>.<namespace>.svc.cluster.local`.
-- **Corrida acordar × desligar resolvida:** a decisão de escala de cada app é serializada, e um app que o gateway acabou de desligar é tratado como desligado mesmo antes de o watch confirmar.
-- `/status`, painel, health checks, timeouts do servidor e do proxy, `Retry-After` no 503, host duplicado ou annotations inválidas são ignorados com aviso no log (uma vez).
-
-## Configuração (variáveis de ambiente)
-
-| Variável | Padrão | |
-|---|---|---|
-| `GATEWAY_NAMESPACES` | `default` | Lista separada por vírgula. Cada um precisa da Role e do RoleBinding |
-| `GATEWAY_IDLE_TIMEOUT` | `10m` | Tempo sem requisições até escalar para 0 |
-| `GATEWAY_WAKE_TIMEOUT` | `1m` | Quanto a requisição espera o pod subir (depois, 503) |
-| `GATEWAY_REAP_INTERVAL` | `30s` | De quanto em quanto tempo procura apps ociosos |
-| `GATEWAY_DISCOVERY_INTERVAL` | `15s` | Resync do cache |
-| `GATEWAY_METRICS_TTL` | `10s` | Cache das métricas do metrics-server |
-| `GATEWAY_ADDR` / `GATEWAY_ADMIN_ADDR` | `:8080` / `:8081` | Portas |
-| `GATEWAY_NODE_PORT` | `30080` | Só informativo, aparece no `/status` |
-| `GATEWAY_UI_DIR` | `/ui` | Pasta do painel; vazio desliga o `/ui/` |
-| `GATEWAY_CORS_ORIGIN` | vazio | `Access-Control-Allow-Origin` do `/status`, se o painel estiver em outra origem |
-| `KUBECONFIG` | vazio | Para rodar fora do cluster; dentro usa a ServiceAccount |
-
-## Registrar um app
-
-Deployment com o label `gateway: enabled` e as annotations `gateway/host` e `gateway/port`, e um Service com o mesmo nome do Deployment (veja `deploy/example-app.yaml`). Opcional: `gateway/replicas: "3"` faz o app acordar com 3 réplicas em vez de 1 (de 1 a 10; valor inválido vale 1). Opcional: `kubernetes.io/description` com um texto livre sobre o app, que o painel mostra abaixo do nome. O gateway só escala quem está em 0: um `kubectl scale` manual num app ligado é respeitado até o desligamento por ociosidade. O host precisa ser único no cluster. Defina `resources.limits` para o painel mostrar o uso contra o limite.
-
-## Build e deploy
-
-```sh
-gateway/deploy/deploy.sh        # tag opcional: gateway/deploy/deploy.sh v2
-```
-
-O script faz o build (contexto: a pasta acima de `gateway/`, para a imagem levar o painel junto), carrega a imagem no cluster do contexto atual do `kubectl` (kind: `kind load docker-image`; minikube: `minikube image load`; k3s: `k3s ctr images import`), aplica `rbac.yaml` e `gateway.yaml`, espera o rollout e mostra os logs (`"observando default; N app(s)…"`).
-
-A imagem `dev.local/...` não existe em nenhum registry: sem a carga no cluster o pod fica em `ErrImagePull`. O mesmo vale para o app de exemplo (`dev.local/books:v1`), que precisa ser carregado do mesmo jeito antes do `kubectl apply`.
-
-Para mais namespaces: repita a Role e o RoleBinding de `rbac.yaml` em cada um (só muda `metadata.namespace`) e ajuste `GATEWAY_NAMESPACES` em `gateway.yaml`.
-
-## Caddy
-
-```
-books.site.com, agenda.site.com {
-    reverse_proxy host.docker.internal:30080
-}
-
-status.site.com {
-    basic_auth {
-        admin <hash gerado com: caddy hash-password>
-    }
-    reverse_proxy host.docker.internal:30081
+```go
+books, _ := g.lookup("books.site.com")
+// ... create the "photos" Deployment through the API ...
+eventually(t, "photos published", func() bool { _, ok := g.lookup("photos.site.com"); return ok })
+if again, _ := g.lookup("books.site.com"); again != books {
+	t.Error("books was recreated and lost its counters")
 }
 ```
 
-No serviço do Caddy no compose: `extra_hosts: ["host.docker.internal:host-gateway"]`. O painel abre em `/` (redireciona para `/ui/`), já ligado ao `/status` real.
+All of these read only the cache:
 
-**Bloqueie o acesso externo às portas 30080 e 30081** no firewall do host: só o Caddy deve alcançá-las. A 30081 não tem autenticação própria.
+- routing;
+- the check whether an app is ready;
+- the reaper's check whether an app is running;
+- `/status`.
 
-## Testes
+The Kubernetes API is called only for `GetScale`/`UpdateScale`. `TestRunningAppSkipsAPI` sends 5
+requests to a running app and asserts zero API calls.
+
+## Wake-up
+
+`wake()` holds the app's `scaling` mutex while it decides:
+
+1. **Fast path:** if the app is not marked `down` and the cache shows a ready replica, it returns at
+   once.
+2. **Otherwise** `scaleUp()` reads the scale. Only when the scale is `< 1` does it set the scale to
+   `gateway/replicas`. Then it clears `down`.
+3. The mutex is released. `waitReady()` polls every 250 ms until the cache shows a ready replica and a
+   TCP dial to the Service succeeds.
+
+The first request does the scaling. Requests that come in while it runs wait on the mutex, then find
+the scale already ≥ 1 and make no update. `TestColdStartConcurrent` sends 20 parallel requests of
+1 MiB each to a sleeping app. It expects every one to return 200, with exactly one `UpdateScale` call.
+
+## Idle shutdown and the `down` flag
+
+Each app records `active` (requests in flight) and `last` (the end of the last request, or the moment
+the app was registered). Every `GATEWAY_REAP_INTERVAL`, `reapOnce()` takes each app's `scaling` mutex.
+It scales the app to 0 when all of these hold:
+
+- the app is not already `down`;
+- the cache shows `spec.replicas > 0`;
+- `active == 0`;
+- `time.Since(last) >= GATEWAY_IDLE_TIMEOUT`.
+
+After a scale-down the watch can take a moment to deliver `spec.replicas=0`. Meanwhile the cache
+still says the app is ready. The `down` flag covers that gap:
+
+- `wake()` ignores the cache's "ready" while `down` is set, so a new request scales the app back up;
+- `/status` reports `desiredReplicas: 0`, so the state shows as `stopping`;
+- the reaper clears `down` once the cache shows 0 replicas.
+
+`TestReaper` covers all three, plus a busy app and an app that is already stopped (no API call).
+
+Because `last` starts when the app is registered, a restarted gateway gives every running app a full
+idle timeout.
+
+## Requests per second
+
+`requestsPerSecond` in `/status` is the average number of finished requests over the last
+10 *completed* seconds. The current second is left out, because it is still partial. It uses a ring
+of 11 per-second buckets keyed by Unix second, so stale buckets are ignored. From
+`TestRequestsPerSecond`, 25 requests finished just now give:
+
+```go
+a.rate(now.Add(2 * time.Second))                     // 2.5
+a.rate(now.Add((rateWindow + 2) * time.Second))      // 0, outside the window
+```
+
+## /status and metrics
+
+[`status.go`](status.go) builds the response from the cache and the in-memory counters.
+`idleShutdownInSeconds` is set only when the app wants at least one replica and has no requests in
+flight. Pod usage comes from `metrics.k8s.io`:
+
+- it is fetched at most once per `GATEWAY_METRICS_TTL` for each namespace;
+- failures are cached too, so a missing metrics-server is not queried on every call;
+- a failure is logged once for each distinct error;
+- each pod's usage adds up its containers, with CPU in millicores (`180m`) and memory rounded up to Mi
+  (`210Mi`).
+
+## Admin server and dashboard
+
+[`admin.go`](admin.go) serves the dashboard folder at `/ui/`. It rewrites `index.html` to put
+`<meta name="status-url" content="/status">` right after `<head>`, which points the page at the
+gateway's own `/status`. Every UI file is sent with `Cache-Control: no-cache`, so a redeploy is never
+hidden by browser caching.
+
+## Process
+
+[`main.go`](main.go) runs two `http.Server`s. The app server allows 10 s to read request headers and
+keeps idle connections for 2 min. On SIGTERM both servers get 25 s to drain, which fits inside the
+manifest's 30 s `terminationGracePeriodSeconds`. If the cache has not synced within 1 min of startup,
+the process exits with a hint to check the RBAC.
+
+## Tests
 
 ```sh
-cd gateway
 go vet ./... && go test -race ./...
 ```
 
-Os testes cobrem descoberta (vários namespaces, host duplicado, annotations inválidas, watch), app ligado sem chamar a API, cold start com 20 requisições simultâneas (uma única escala), timeout do acordar, reaper (ociosos, ativos, já desligados, reacordar antes do watch), `/status` com métricas e os quatro estados, compatibilidade com `status.example.json`, painel e upload de 64 MiB por streaming.
-
-## Cuidados
-
-- Só **uma réplica** do gateway: contadores e estado ficam em memória (o manifesto usa `strategy: Recreate`).
-- Se o gateway cair, todos os apps atrás dele caem. Ao reiniciar, cada app ligado ganha 10 min antes de ser desligado.
-- Robôs e checagens externas acordam os apps.
-- A Role permite escalar qualquer Deployment dos namespaces observados.
-- Sem metrics-server, `usage` vem `null` e o painel mostra sem uso.
+[`gateway_test.go`](gateway_test.go) uses a fake clientset whose scale reactor marks the requested
+replicas ready (`autoBoot`), plus a local `httptest` backend in place of the Services.

@@ -1,101 +1,91 @@
-# Painel de status do gateway
+# Gateway status dashboard
 
-Frontend estático (HTML, CSS e JavaScript em módulos ES, sem build) que mostra o estado dos apps do gateway scale-to-zero numa cena isométrica.
+A static page (HTML, CSS and JavaScript ES modules, with no build step) that draws the gateway's apps
+as an isometric scene. The scene shows the Internet, Caddy and the gateway, one plate per namespace,
+and each app's Service and Deployment with one shipping container per pod. Under the scene are metric
+cards and an apps table. The page reads the gateway's `/status` every 2 seconds.
 
-## Arquivos
+## Pointing it at a gateway
 
-| Arquivo | O que faz |
+The gateway serves this folder at `/ui/` on its admin port and points the page at its own `/status`.
+Nothing else is needed. To serve the page somewhere else, the status URL is chosen in this order
+(`pickSource()` in [`js/source.js`](js/source.js)):
+
+1. the `?status=<url>` query parameter, e.g. `index.html?status=http://localhost:30081/status`;
+2. `<meta name="status-url" content="<url>">` in the page;
+3. `/status` on the same origin.
+
+If the URL is on another origin, set `GATEWAY_CORS_ORIGIN` on the gateway.
+
+Without a gateway, open **"Try it with your own JSON"** at the bottom of the page and paste a
+`/status` response. Live polling stops until you click **Back to live**.
+
+## Status fields
+
+The contract is [`status.example.json`](status.example.json). It covers the four states and is
+produced by [`gateway/status.go`](../gateway/status.go). `normalize()` in `js/source.js` accepts any
+field as missing and fills in a default.
+
+| Field | Meaning |
 |---|---|
-| `index.html` | Página: cabeçalho, cartões, cena, tabela, documentação do `/status` |
-| `css/app.css` | Tema claro/escuro e cores dos estados (`.t-run`, `.t-wake`, `.t-off`…) |
-| `js/iso.js` | Primitivas isométricas: `P` (projeção), `box`, `roundBox`, `container`, `topIcon`, `flatIcon`, `plate`, `shadow`, `pill`, `arrow`, `label` |
-| `js/k8s.js` | Ícones (`ICONS`: internet, caddy, gateway) e componentes: `Node`, `Hero` (bloco com ícone e nome retos no centro; `round: true` arredonda os cantos), `Gateway` (aparelho de rede com uma luz por app no painel), `Client` (globo), `Caddy` (cadeado), `Gateway`, `Namespace`, `Service` (disco com anel de endpoints), `Deployment`, `Pod` (container de carga, um por réplica, empilhados de 4 em 4 até 12; acima disso mostra "+N pods fora da pilha") |
-| `js/units.js` | Quantidades do Kubernetes: `parseCpu`, `parseMem` (lê o formato do Kubernetes), `showCpu`, `fmtMem` (mostra no estilo do btop: CPU em % de um núcleo, memória em KB/MB/GB, base 1024) |
-| `js/source.js` | Fontes de dados: `httpSource`, `staticSource`, `normalize`, `pickSource` |
-| `js/app.js` | Monta a cena a partir do status e atualiza cartões e tabela |
-| `status.example.json` | Contrato do `/status` com exemplo dos quatro estados (ligado, acordando, desligando, desligado) e descrições |
+| `gateway.namespaces` | Watched namespaces. The scene draws one plate for each, in this order. |
+| `gateway.nodePort`, `idleTimeoutSeconds`, `discoveryIntervalSeconds` | Gateway settings. |
+| `apps[].name`, `namespace`, `host`, `port`, `description` | From the Deployment and its annotations. |
+| `apps[].state` | `running`, `waking`, `stopping` or `stopped`. If it is missing, the page works it out: ready ≥ 1 → `running`; desired ≥ 1 and ready 0 → `waking`; desired 0 with a pod still ready → `stopping`; otherwise `stopped`. |
+| `apps[].readyReplicas`, `desiredReplicas` | The Deployment's `status.readyReplicas` and `spec.replicas`. |
+| `apps[].activeRequests` | Requests in flight in the gateway. |
+| `apps[].requestsPerSecond` | Average over the last 10 completed seconds, rounded to 1 decimal place. |
+| `apps[].lastRequestAt` | Start of the most recent request, or `null` if there has been none since the gateway started. |
+| `apps[].idleShutdownInSeconds` | Seconds until the idle shutdown. `null` while there are requests in flight or the app is scaled to 0. |
+| `apps[].resources.limits` | Pod limit (sum of its containers), e.g. `{"cpu": "500m", "memory": "256Mi"}`. |
+| `apps[].pods[]` | `name`, `ready` and `usage` of each pod. `usage` is `null` until metrics-server reports the pod. |
+| `apps[].usage` | Total of the pods' usage, or `null`. If it is missing, the page adds up `pods[].usage`. |
 
-## Ligar no gateway real
+## Reading the scene
 
-1. Sirva a pasta pelo próprio gateway (por exemplo `http.FileServer` em `/ui/`) ou por qualquer servidor no mesmo host do `/status`.
-2. Aponte a página para o endpoint, de um destes jeitos:
-   - `<meta name="status-url" content="/status">` no `<head>` do `index.html`;
-   - ou abra com `?status=/status`.
-3. Sem nenhum dos dois, a página lê `/status` na mesma origem. A busca é a cada 2 s (`httpSource(url, { intervalMs })`).
+- **Colors:** blue means running, orange means waking or a replica starting, gray means stopping, and
+  a dashed outline means stopped.
+- **Arrows:** moving dots mean traffic in the last 10 s. A still orange dashed arrow means requests
+  are held while the app wakes.
+- **Container fill:** each container fills up to the higher of the pod's CPU/limit and memory/limit.
+- **Table usage bar:** the table compares each app's total usage with `limit × ready replicas`. The
+  bar turns red above 85%, and a note appears when a single pod is above 85% of its limit.
+- **Service ring:** each segment of the ring on top of the Service disc is one endpoint.
+- **Gateway lights:** the gateway's front panel has one light per app.
+- **Many pods:** containers stack 4 at a time, up to 12. Beyond that, a "+N pods not stacked" label
+  appears.
 
-Se o `/status` estiver em outra origem, o gateway precisa mandar `Access-Control-Allow-Origin`.
+Hovering a piece shows a tooltip built from the latest status, and highlights that app's path through
+the scene.
 
-## Contrato do /status (Go)
+## Adding a scene component
 
-Quase tudo vem do que o gateway já tem: a lista de Deployments da descoberta e os contadores em memória. A exceção é o uso de CPU e memória (`usage`), que vem do metrics-server do K3s e pede mais uma regra na Role do gateway:
+Components live in [`js/k8s.js`](js/k8s.js) and use the primitives in [`js/iso.js`](js/iso.js)
+(`box`, `plate`, `container`, `pill`, `arrow`…). A component returns a piece:
 
-```yaml
-- apiGroups: ["metrics.k8s.io"]
-  resources: ["pods"]
-  verbs: ["get", "list"]
+```js
+{ layer: 'block', depth, svg, labels, c: [x, y, z], r }
 ```
 
-No Go, liste `PodMetricsList` (`k8s.io/metrics/pkg/client/clientset/versioned`) com o mesmo seletor de labels do Deployment, some os containers de cada pod e devolva as quantidades com `.String()`. As métricas chegam com uns 15 s de atraso, e um pod recém-criado fica sem elas no começo. A tela aceita `usage: null`.
+`drawScene()` in [`js/app.js`](js/app.js) paints things in this order:
 
-```go
-type StatusResponse struct {
-	GeneratedAt time.Time   `json:"generatedAt"`
-	Gateway     GatewayInfo `json:"gateway"`
-	Apps        []AppStatus `json:"apps"`
-}
+1. plates;
+2. blocks sorted by `depth`;
+3. arrows, which run between pieces' `c` centers and are trimmed by `r` pixels;
+4. labels.
 
-type GatewayInfo struct {
-	Namespaces               []string `json:"namespaces"`
-	NodePort                 int    `json:"nodePort"`
-	IdleTimeoutSeconds       int    `json:"idleTimeoutSeconds"`
-	DiscoveryIntervalSeconds int    `json:"discoveryIntervalSeconds"`
-}
+Namespace, for example, is a plate with a pill label:
 
-type AppStatus struct {
-	Name                  string     `json:"name"`
-	Namespace             string     `json:"namespace"`
-	Host                  string     `json:"host"`
-	Description           string     `json:"description,omitempty"` // annotation kubernetes.io/description
-	Port                  int        `json:"port"`
-	State                 string     `json:"state"` // running | waking | stopping | stopped (opcional)
-	ReadyReplicas         int32      `json:"readyReplicas"`
-	DesiredReplicas       int32      `json:"desiredReplicas"`
-	ActiveRequests        int64      `json:"activeRequests"`
-	RequestsPerSecond     float64    `json:"requestsPerSecond"` // média dos últimos 10 s; opcional
-	LastRequestAt         *time.Time `json:"lastRequestAt"`
-	IdleShutdownInSeconds *int       `json:"idleShutdownInSeconds"` // null se há requisições ativas ou está desligado
-	Resources             struct {
-		Limits map[string]string `json:"limits"` // "cpu", "memory", como no manifesto
-	} `json:"resources"`
-	Usage *Usage     `json:"usage"` // soma dos pods; opcional (a tela soma pods[].usage)
-	Pods  []PodStatus `json:"pods"`
-}
-
-type PodStatus struct {
-	Name  string `json:"name"`
-	Ready bool   `json:"ready"`
-	Usage *Usage `json:"usage"` // null até o metrics-server ter dados do pod
-}
-
-type Usage struct {
-	CPU    string `json:"cpu"`    // ex.: "180m"
-	Memory string `json:"memory"` // ex.: "210Mi"
+```js
+export function Namespace({ x, y, w, d, name, count = 0 }) {
+  return piece({
+    layer: 'plate', depth: -1000,
+    svg: `<g data-tip="ns:${esc(name)}">${plate({ x, y, w, d, tone: 'ns' })}</g>`,
+    labels: [pill(`namespace ${name}`, screenPoint, { tone: 'ns', align: 'start' })], // simplified
+  });
 }
 ```
 
-Regra de `state` quando o campo não vem: `desiredReplicas == 0` e `readyReplicas == 0` → `stopped`; `desiredReplicas == 0` com pod ainda pronto → `stopping`; `desiredReplicas >= 1` e `readyReplicas == 0` → `waking`; `readyReplicas >= 1` → `running`.
-
-## Reaproveitar os componentes
-
-Cada componente de `k8s.js` devolve uma peça `{ layer, depth, svg, labels, c, r }`. Para um item novo (por exemplo um banco de dados ou um CronJob), crie uma função que use `box`/`plate` e devolva o mesmo formato; a cena desenha placas, depois blocos por profundidade, depois setas e etiquetas. Cores novas entram em `app.css` como uma classe `.t-<tom>` com as três faces (`.ft`, `.fr`, `.fl`).
-
-Na cena, cada container enche até a maior fração entre CPU e memória usadas sobre o limite do pod. Na tabela, o uso somado do app aparece contra `limite × réplicas prontas`, e a barra fica vermelha acima de 85%.
-
-## Mais de um namespace
-
-O gateway pode observar vários namespaces. Há dois jeitos:
-
-- **Lista fixa (recomendado):** passe os namespaces por configuração (ex.: `GATEWAY_NAMESPACES=default,pessoal,comercio`) e crie a Role e o RoleBinding do gateway em cada um deles. O gateway faz a descoberta em cada namespace e chama o Service como `<nome>.<namespace>.svc.cluster.local:<porta>`.
-- **Todos os namespaces:** troque a Role por ClusterRole e ClusterRoleBinding e liste os Deployments de todos os namespaces com o seletor `gateway=enabled`. É mais simples, mas dá ao gateway permissão de escalar Deployments do cluster inteiro.
-
-O host (`gateway/host`) precisa ser único no cluster todo, não só dentro do namespace. No `/status`, cada app traz `namespace`, e `gateway.namespaces` lista os observados. A tela desenha uma placa por namespace, na ordem dessa lista.
+A new `tone` needs a `.t-<tone>` rule in [`css/app.css`](css/app.css) for the three faces (`.ft` top,
+`.fr` right, `.fl` left). Set `data-app="<name>"` to make the piece take part in hover highlighting.
+Set `data-tip="<kind>:<key>"` and add a matching case in `tipFor()` to give it a tooltip.

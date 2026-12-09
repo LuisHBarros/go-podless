@@ -1,0 +1,231 @@
+# go-podless
+
+**Scale-to-zero for plain Kubernetes Deployments.** A small Go gateway keeps your apps at 0 replicas
+while nobody uses them. On the first request it scales the app up and holds the request until the pod
+answers. After a period with no traffic it scales the app back down. A built-in dashboard shows every
+app, pod and request live.
+
+No CRDs and no service mesh. You need one binary, one Role, and a label on each Deployment.
+
+[![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](gateway/go.mod)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+```
+           HTTPS                    :30080                          scale 0 → N
+Internet ─────────▶ Caddy ─────────────────▶ gateway ──────────────▶ Deployment / Service
+                                              │  holds the request until the pod is ready
+                    dashboard ──── :30081 ────┘  /ui/ · /status · /healthz · /readyz
+```
+
+## How it works
+
+1. The gateway watches Deployments labeled `gateway=enabled` in the configured namespaces. It builds
+   a routing table from their `gateway/host` and `gateway/port` annotations.
+2. A request arrives on `:8080`. The app is chosen by the `Host` header, ignoring case and any port.
+   An unknown host gets `404`.
+3. If the app has a ready replica, the request goes straight to
+   `<name>.<namespace>.svc.cluster.local:<port>`. No Kubernetes API call is made on this path.
+4. If the app is at 0 replicas, the gateway scales it to `gateway/replicas` (default 1). It waits until
+   a replica is ready and the Service port accepts a TCP connection, then forwards the request. If
+   that takes longer than `GATEWAY_WAKE_TIMEOUT`, the client gets `503` with `Retry-After: 5`.
+   Concurrent requests to a sleeping app share a single scale call.
+5. An app with no requests in flight and no traffic for `GATEWAY_IDLE_TIMEOUT` (default 10 min) is
+   scaled back to 0.
+
+The app receives the original `Host` header. Request and response bodies are streamed, not buffered.
+If the app fails during proxying, the client gets `502`.
+
+The gateway only scales apps that are **at 0**. If you `kubectl scale` a running app by hand, the
+gateway leaves it alone until it goes idle.
+
+The internals are described in [gateway/README.md](gateway/README.md), and the dashboard in
+[gateway-status/README.md](gateway-status/README.md).
+
+## Quick start
+
+You need a Kubernetes cluster (kind, minikube or local k3s for the deploy script), `kubectl` and
+Docker. CPU and memory usage need [metrics-server](https://github.com/kubernetes-sigs/metrics-server).
+Without it, everything else still works.
+
+### 1. Deploy the gateway
+
+```sh
+gateway/deploy/deploy.sh          # optional image tag: gateway/deploy/deploy.sh v2
+```
+
+The script does the following:
+
+- builds `dev.local/gateway:<tag>`, which bundles the dashboard;
+- loads the image into the cluster of the current `kubectl` context (kind, minikube or local k3s),
+  because the image is in no registry;
+- applies [`rbac.yaml`](gateway/deploy/rbac.yaml) and [`gateway.yaml`](gateway/deploy/gateway.yaml);
+- restarts the Deployment and prints its logs.
+
+The NodePort Service exposes **30080** for app traffic and **30081** for the admin port.
+
+### 2. Register an app
+
+Label and annotate the Deployment, and give it a Service with the **same name**. Excerpt from
+[`gateway/deploy/example-app.yaml`](gateway/deploy/example-app.yaml):
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: books
+  labels:
+    gateway: enabled                       # opt in
+  annotations:
+    gateway/host: books.site.com
+    gateway/port: "8000"
+    gateway/replicas: "3"
+    kubernetes.io/description: "Book catalog (FastAPI)"
+spec:
+  replicas: 0                              # start asleep
+  # selector, template with a readinessProbe and resources.limits…
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: books                              # same name as the Deployment
+spec:
+  selector:
+    app: books
+  ports:
+    - port: 8000
+      targetPort: 8000
+```
+
+| Annotation | Required | Meaning |
+|---|---|---|
+| `gateway/host` | yes | Hostname routed to this app. Lower-cased, and must be unique across the cluster. |
+| `gateway/port` | yes | Port of the Service with the Deployment's name (1–65535). |
+| `gateway/replicas` | no | Replicas started on wake-up. Values above 10 become 10. A missing value, a value below 1 or a non-number means 1. |
+| `kubernetes.io/description` | no | Free text shown on the dashboard. |
+
+A Deployment with a missing annotation, an invalid port or a host already taken is skipped. The log
+gets one warning until the Deployment changes. The gateway decides that a pod is up from the
+Deployment's `readyReplicas`, so a readinessProbe controls when the first request is forwarded.
+Setting `resources.limits` lets the dashboard show usage against the limit.
+
+### 3. Try it
+
+These ran against a kind cluster with the gateway deployed and `books` asleep:
+
+```console
+$ curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: nothing.example' localhost:30080/
+404
+$ curl -s localhost:30081/readyz
+ok
+$ curl -s localhost:30081/status
+{
+  "generatedAt": "2026-12-09T00:23:27Z",
+  "gateway": { "namespaces": ["default"], "nodePort": 30080, "idleTimeoutSeconds": 600, "discoveryIntervalSeconds": 15 },
+  "apps": [
+    { "name": "books", "namespace": "default", "host": "books.site.com", "port": 8000,
+      "state": "stopped", "readyReplicas": 0, "desiredReplicas": 0, … }
+  ]
+}
+```
+
+(The `/status` output is shortened. The full format is in
+[`status.example.json`](gateway-status/status.example.json).)
+
+Waking an app was not run here, because it scales a real Deployment. To try it, run
+`curl -H 'Host: books.site.com' localhost:30080/`. The first request waits for the pod.
+[`gateway/deploy/test-scale.sh`](gateway/deploy/test-scale.sh) runs the whole cycle end to end:
+
+1. puts the app to sleep;
+2. wakes it with N replicas;
+3. sends parallel load;
+4. counts the requests each pod served.
+
+Open the dashboard at `http://localhost:30081/`.
+
+### 4. Put a TLS proxy in front
+
+The repository is set up for [Caddy](https://caddyserver.com/) running in Docker on the same host:
+
+```caddyfile
+books.site.com {
+    reverse_proxy host.docker.internal:30080
+}
+
+status.site.com {
+    basic_auth {
+        admin <hash from: caddy hash-password>
+    }
+    reverse_proxy host.docker.internal:30081
+}
+```
+
+In the Caddy compose service, add `extra_hosts: ["host.docker.internal:host-gateway"]`.
+
+> **Security:** the admin port has no authentication. Block outside access to ports 30080 and 30081 in
+> the host firewall so that only the proxy can reach them.
+
+## Configuration
+
+These are environment variables on the gateway container
+([`config.go`](gateway/config.go)). All are optional.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GATEWAY_NAMESPACES` | `default` | Comma-separated namespaces to watch. Each needs the Role and RoleBinding from `rbac.yaml` (copy them and change only `metadata.namespace`). |
+| `GATEWAY_IDLE_TIMEOUT` | `10m` | Time without requests before an app is scaled to 0. |
+| `GATEWAY_WAKE_TIMEOUT` | `1m` | How long a request waits for its app before a `503`. |
+| `GATEWAY_REAP_INTERVAL` | `30s` | How often idle apps are checked. |
+| `GATEWAY_DISCOVERY_INTERVAL` | `15s` | Informer resync. Changes arrive immediately through the watch anyway. |
+| `GATEWAY_METRICS_TTL` | `10s` | Cache time for metrics-server data, per namespace. |
+| `GATEWAY_ADDR` | `:8080` | App traffic listener. |
+| `GATEWAY_ADMIN_ADDR` | `:8081` | Admin listener. |
+| `GATEWAY_NODE_PORT` | `30080` | Only reported in `/status`. |
+| `GATEWAY_UI_DIR` | `/ui` | Dashboard folder. Set it to empty to turn off `/ui/` and the `/` redirect. |
+| `GATEWAY_CORS_ORIGIN` | *(unset)* | `Access-Control-Allow-Origin` for `/status`. |
+| `KUBECONFIG` | *(unset)* | Use this kubeconfig instead of the in-cluster ServiceAccount. |
+
+Durations use Go syntax (`30s`, `10m`) and must be positive. An invalid value stops the gateway at
+startup.
+
+## Admin endpoints (`:8081`)
+
+| Endpoint | Response |
+|---|---|
+| `/` | `302` to `/ui/` (only while the dashboard is turned on). |
+| `/ui/` | The dashboard, already pointed at `/status`. |
+| `/status` | App state as JSON. `GET` and `HEAD` only (other methods get `405`). Fields are described in [gateway-status/README.md](gateway-status/README.md#status-fields). |
+| `/healthz` | `200 ok` while the process runs (liveness probe). |
+| `/readyz` | `200 ok` once the Kubernetes cache has synced, `503` before that (readiness probe). |
+
+## Development
+
+```sh
+cd gateway
+go vet ./... && go test -race ./...
+```
+
+`KUBECONFIG=~/.kube/config go run .` from `gateway/` starts the gateway against a cluster from your
+machine. Discovery, `/status` and the dashboard work. Proxying does not, because
+`*.svc.cluster.local` only resolves inside the cluster.
+
+Keep [`status.example.json`](gateway-status/status.example.json) in step with the Go types in
+[`status.go`](gateway/status.go). `TestStatusMatchesExampleContract` fails if the example has a field
+that Go does not know about. Copy the file to `gateway/testdata/` after editing it.
+
+## Limitations
+
+- **One replica only.** Counters and state live in memory, so the manifest runs a single replica with
+  `strategy: Recreate`. When the gateway is down, every app behind it is unreachable. After a
+  restart, each running app gets a full idle timeout before shutdown.
+- **Every request counts as traffic**, including bots, crawlers and uptime checks, so they keep apps
+  awake.
+- **Uneven load across replicas.** The gateway reuses keep-alive connections to the Service, and
+  kube-proxy balances per connection. Several replicas may not all get traffic.
+  `test-scale.sh` reports this.
+- **Broad scaling permission.** The Role can scale any Deployment in the watched namespaces.
+- **Plain HTTP to the apps.** The gateway talks to apps over plain HTTP, and TLS ends at the edge
+  proxy.
+
+## License
+
+[MIT](LICENSE)
