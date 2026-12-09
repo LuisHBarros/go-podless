@@ -173,5 +173,6 @@ details p{max-width:70ch;margin:0 0 12px}
 pre{overflow-x:auto;background:light-dark(#f4f5f6,#17181b);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;line-height:1.5;max-height:420px}
 textarea{width:100%;min-height:200px;font:14px/1.5 "Geist Mono",ui-monospace,monospace;padding:10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}
+td small.desc{display:block;font-size:13px;color:var(--mute);font-weight:400;max-width:28ch;white-space:normal}
 .fields td:first-child{white-space:nowrap}
 @media(max-width:600px){.stack td.use{flex-wrap:wrap}.stack td.use small{flex-basis:100%;white-space:normal}table{font-size:14px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute)}.stack td:empty{display:none}.idle{justify-content:flex-end}}

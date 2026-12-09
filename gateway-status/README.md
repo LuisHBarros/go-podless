@@ -55,6 +55,7 @@ type AppStatus struct {
 	Name                  string     `json:"name"`
 	Namespace             string     `json:"namespace"`
 	Host                  string     `json:"host"`
+	Description           string     `json:"description,omitempty"` // annotation kubernetes.io/description
 	Port                  int        `json:"port"`
 	State                 string     `json:"state"` // running | waking | stopping | stopped (opcional)
 	ReadyReplicas         int32      `json:"readyReplicas"`

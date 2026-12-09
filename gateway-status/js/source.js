@@ -14,7 +14,7 @@ export function normalize(raw) {
     const state = ['running', 'waking', 'stopping', 'stopped'].includes(a.state) ? a.state
       : desired === 0 ? (ready > 0 ? 'stopping' : 'stopped') : ready >= 1 ? 'running' : 'waking';
     return {
-      name: String(a.name ?? '?'), namespace: String(a.namespace ?? nsList[0]), host: String(a.host ?? ''), port: Number(a.port) || 0, state,
+      name: String(a.name ?? '?'), namespace: String(a.namespace ?? nsList[0]), host: String(a.host ?? ''), description: String(a.description ?? '').trim(), port: Number(a.port) || 0, state,
       readyReplicas: ready, desiredReplicas: desired,
       activeRequests: Number(a.activeRequests) || 0,
       requestsPerSecond: a.requestsPerSecond == null ? null : Number(a.requestsPerSecond) || 0,

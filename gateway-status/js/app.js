@@ -149,7 +149,7 @@ function drawPanels(st, src) {
     const bar = a.state !== 'running' ? `<span class="muted">${a.state === 'waking' ? 'acordando' : a.state === 'stopping' ? 'desligando agora' : '—'}</span>`
       : a.activeRequests > 0 ? '<span class="muted">em uso</span>'
       : `<span class="meter"><i style="width:${Math.max(2, Math.min(100, (left / idle) * 100)).toFixed(1)}%"></i></span><span class="num">${mmss(left ?? 0)}</span>`;
-    return `<tr><td><b>${esc(a.name)}</b><small class="ns">${esc(a.namespace)}</small></td><td class="mono">${esc(a.host)}</td><td class="num">${esc(a.port)}</td>`
+    return `<tr><td><b>${esc(a.name)}</b><small class="ns">${esc(a.namespace)}</small>${a.description ? `<small class="desc">${esc(a.description)}</small>` : ''}</td><td class="mono">${esc(a.host)}</td><td class="num">${esc(a.port)}</td>`
       + `<td><span class="chip c-${STATE[a.state].tone}">${STATE[a.state].text}</span></td>`
       + `<td class="num">${a.readyReplicas}/${a.desiredReplicas}</td>${useCell(a, 'cpu', showCpu)}${useCell(a, 'memory', fmtMem)}`
       + `<td class="num">${fmtRps(a.requestsPerSecond)}${a.activeRequests ? `<small class="sub">${a.activeRequests} em andamento</small>` : ''}</td><td><span class="idle">${bar}</span></td></tr>`;
