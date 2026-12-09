@@ -1,5 +1,5 @@
 import { P, resetBounds, getBounds, arrow, defs, plate, levelPolys, esc } from './iso.js';
-import { STATE, Client, Caddy, Gateway, Namespace, Service, Deployment, podLevel, podTip } from './k8s.js';
+import { STATE, Client, Caddy, Gateway, Namespace, Service, Deployment, podLevel, podStates } from './k8s.js';
 import { showCpu, fmtMem } from './units.js';
 import { pickSource, staticSource } from './source.js';
 
@@ -39,7 +39,6 @@ function updateLevels(st) {
       g.querySelector('.el')?.setAttribute('points', L.l);
       g.querySelector('.er')?.setAttribute('points', L.r);
       const top = g.querySelector('.et'); if (top) top.style.display = L.full ? 'none' : '';
-      const tip = g.querySelector('title'); if (tip) tip.textContent = podTip(pod, a.limitsQ);
     }
   }
 }
@@ -77,15 +76,14 @@ function drawScene(st) {
   const caddy = Caddy({ x: mid - 1.05, y: 13.4 });
   const gw = Gateway({ x: mid - 1.95, y: 7.6, apps: st.apps, caption: gwCaption(st), nodePort: st.gateway.nodePort });
   pieces.push(client, caddy, gw);
-  links.push(link(client, caddy, any ? 'on' : 'idle', flowAll), link(caddy, gw, any ? 'on' : 'idle', flowAll, 0.4));
+  links.push(`<g class="flow">${link(client, caddy, any ? 'on' : 'idle', flowAll)}${link(caddy, gw, any ? 'on' : 'idle', flowAll, 0.4)}</g>`);
 
   groups.flatMap((grp) => grp.apps.map((a, j) => [a, grp.x + j * g])).forEach(([a, ax]) => {
     const svc = Service({ x: ax + 0.4, y: 1.9, app: a });
     const dep = Deployment({ x: ax, y: -3.6, app: a, statusText: statusText(a) });
     pieces.push(svc, ...dep);
     const flow = busy(a), hold = a.state === 'waking', n = hold ? 0 : packets(a);
-    links.push(link(gw, svc, hold ? 'hold' : flow ? 'on' : 'idle', n, 0.8));
-    links.push(link(svc, dep[1], hold ? 'hold' : flow ? 'on' : 'idle', n, 1.2));
+    links.push(`<g class="flow" data-app="${esc(a.name)}">${link(gw, svc, hold ? 'hold' : flow ? 'on' : 'idle', n, 0.8)}${link(svc, dep[1], hold ? 'hold' : flow ? 'on' : 'idle', n, 1.2)}</g>`);
   });
 
   // rótulo do cluster no canto frontal esquerdo
@@ -101,7 +99,107 @@ function drawScene(st) {
   svg.innerHTML = defs() + body;
   podGeom = new Map(pieces.flatMap((p) => (p.pods || []).map((m) => [m.key, m])));
   if (paused) svg.pauseAnimations();
+  setFocus(focused);
 }
+
+/* Passar o mouse sobre qualquer parte de um app (Service, pods, luz do gateway, etiquetas)
+   destaca o caminho dele e esmaece os outros. */
+let focused = null;
+function setFocus(name) {
+  const svg = $('scene');
+  focused = name;
+  svg.classList.toggle('focus', name != null);
+  for (const el of svg.querySelectorAll('[data-app]')) el.classList.toggle('hl', el.dataset.app === name);
+}
+$('scene').addEventListener('pointerover', (e) => {
+  const name = e.target.closest?.('[data-app]')?.dataset.app ?? null;
+  if (name !== focused) setFocus(name);
+});
+$('scene').addEventListener('pointerleave', () => setFocus(null));
+
+/* ---------- etiqueta de hover ----------
+   Cada peça da cena carrega data-tip="tipo:chave". O conteúdo é montado na hora a partir do
+   último /status, então os números acompanham as atualizações sem redesenhar a cena. */
+let last = null, tipRef = null, tipAt = [0, 0];
+const dur = (s) => (s >= 3600 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
+const useTxt = (u, lim, fmt) => (u == null ? 'sem métricas' : lim == null ? fmt(u) : `${fmt(u)} de ${fmt(lim)} (${Math.round((u / lim) * 100)}%)`);
+const noDesc = 'Sem descrição. Adicione a annotation kubernetes.io/description no Deployment.';
+
+function tipFor(ref, st) {
+  const [kind, ...rest] = ref.split(':'), key = rest.join(':');
+  const app = (n) => st.apps.find((a) => a.name === n);
+  const total = st.apps.reduce((n, a) => n + a.activeRequests, 0);
+  const rps = st.apps.reduce((n, a) => n + (a.requestsPerSecond || 0), 0);
+  switch (kind) {
+    case 'internet': return {
+      kind: 'Clientes', title: 'Internet',
+      desc: 'Quem acessa os apps pelos seus hosts. Cada requisição chega por HTTPS no Caddy.',
+      rows: [['Em andamento', total], ['Req/s', fmtRps(rps)]] };
+    case 'caddy': return {
+      kind: 'Proxy de borda', title: 'Caddy',
+      desc: 'Termina o HTTPS e repassa cada requisição para o gateway pelo NodePort do cluster.',
+      rows: [['Destino', `gateway :${st.gateway.nodePort}`]] };
+    case 'gateway': {
+      const on = st.apps.filter((a) => a.state === 'running').length;
+      return {
+        kind: 'Gateway scale-to-zero', title: 'gateway',
+        desc: `Escolhe o app pelo Host, acorda o Deployment que está em 0 réplicas e segura a requisição até a porta responder. Desliga apps sem tráfego há ${dur(st.gateway.idleTimeoutSeconds)}.`,
+        rows: [['Apps', `${on} de ${st.apps.length} ligados`], ['Requisições', gwCaption(st)], ['NodePort', st.gateway.nodePort], ['Namespaces', st.gateway.namespaces.join(', ')]] };
+    }
+    case 'ns': {
+      const apps = st.apps.filter((a) => a.namespace === key);
+      return { kind: 'Namespace', title: key, desc: 'Namespace observado pelo gateway. Cada app com a label gateway=enabled aparece aqui.',
+        rows: [['Apps', apps.map((a) => a.name).join(', ') || 'nenhum']] };
+    }
+    case 'svc': {
+      const a = app(key); if (!a) return null;
+      const eps = a.state === 'stopped' ? [] : podStates(a), ready = eps.filter((s) => s === 'running').length;
+      return { kind: 'Service', title: `svc/${a.name}`, tone: STATE[a.state].tone,
+        desc: 'Endereço estável do app dentro do cluster. Reparte o tráfego entre os pods prontos; cada segmento do anel é um endpoint.',
+        rows: [['Porta', a.port], ['Endpoints prontos', `${ready} de ${eps.length}`], ['Host', a.host]] };
+    }
+    case 'app': {
+      const a = app(key); if (!a) return null;
+      const rows = [['Estado', statusText(a)], ['Host', a.host], ['Réplicas', `${a.readyReplicas}/${a.desiredReplicas}`], ['Req/s', fmtRps(a.requestsPerSecond)]];
+      if (a.usage) rows.push(['CPU', showCpu(a.usage.cpu)], ['Memória', fmtMem(a.usage.memory)]);
+      if (a.idleShutdownInSeconds != null) rows.push(['Desliga em', mmss(a.idleShutdownInSeconds)]);
+      return { kind: `Deployment · ${a.namespace}`, title: a.name, tone: STATE[a.state].tone, desc: a.description || noDesc, muted: !a.description, rows };
+    }
+    case 'pod': {
+      const i = rest.pop(), a = app(rest.join(':')); if (!a) return null;
+      const s = podStates(a)[i] || 'stopped', pod = s === 'running' ? a.pods.filter((p) => p.ready)[i] : null;
+      const rows = [['Estado', s === 'waking' ? 'iniciando' : STATE[s].text], ['App', a.name]];
+      if (s === 'running') rows.push(['CPU', useTxt(pod?.usage?.cpu, a.limitsQ.cpu, showCpu)], ['Memória', useTxt(pod?.usage?.memory, a.limitsQ.memory, fmtMem)]);
+      return { kind: `Pod · réplica ${Number(i) + 1}`, title: pod?.name || `${a.name} (réplica ${Number(i) + 1})`, tone: STATE[s].tone,
+        desc: a.description || noDesc, muted: !a.description, rows };
+    }
+  }
+  return null;
+}
+
+function showTip() {
+  const el = $('tip'), t = tipRef && last ? tipFor(tipRef, last) : null;
+  if (!t) { el.classList.remove('show'); return; }
+  el.innerHTML = `<div class="tip-k">${t.tone ? `<i class="tip-dot d-${t.tone}"></i>` : ''}${esc(t.kind)}</div>`
+    + `<div class="tip-t">${esc(t.title)}</div>`
+    + `<p class="tip-d${t.muted ? ' muted' : ''}">${esc(t.desc)}</p>`
+    + (t.rows?.length ? `<dl>${t.rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '');
+  el.classList.add('show');
+  placeTip();
+}
+function placeTip() {
+  const el = $('tip'), [x, y] = tipAt, w = el.offsetWidth, h = el.offsetHeight, gap = 16;
+  const left = x + gap + w > innerWidth - 8 ? x - gap - w : x + gap;
+  const top = y + gap + h > innerHeight - 8 ? y - gap - h : y + gap;
+  el.style.left = `${Math.max(8, left)}px`; el.style.top = `${Math.max(8, top)}px`;
+}
+$('scene').addEventListener('pointermove', (e) => {
+  tipAt = [e.clientX, e.clientY];
+  const ref = e.target.closest?.('[data-tip]')?.dataset.tip ?? null;
+  if (ref !== tipRef) { tipRef = ref; showTip(); } else if (ref) placeTip();
+});
+$('scene').addEventListener('pointerleave', () => { tipRef = null; showTip(); });
+addEventListener('scroll', () => { if (tipRef) { tipRef = null; showTip(); } }, { passive: true });
 
 /* ---------- cartões, resumo e tabela ---------- */
 // Uso somado do app contra o limite × réplicas prontas; a barra fica vermelha acima de 85%.
@@ -158,7 +256,7 @@ function drawPanels(st, src) {
 
 /* ---------- controles ---------- */
 let source = pickSource(), paused = false;
-const render = (st) => { $('err').hidden = true; drawScene(st); drawPanels(st, source); };
+const render = (st) => { $('err').hidden = true; last = st; drawScene(st); drawPanels(st, source); if (tipRef) showTip(); };
 const fail = (e) => { $('err').hidden = false; $('err').textContent = `Não consegui ler o status: ${e.message}`; };
 function setPaused(p) {
   paused = p;

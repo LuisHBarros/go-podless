@@ -13,7 +13,7 @@ Frontend estático (HTML, CSS e JavaScript em módulos ES, sem build) que mostra
 | `js/units.js` | Quantidades do Kubernetes: `parseCpu`, `parseMem` (lê o formato do Kubernetes), `showCpu`, `fmtMem` (mostra no estilo do btop: CPU em % de um núcleo, memória em KB/MB/GB, base 1024) |
 | `js/source.js` | Fontes de dados: `httpSource`, `staticSource`, `normalize`, `pickSource` |
 | `js/app.js` | Monta a cena a partir do status e atualiza cartões e tabela |
-| `status.example.json` | Contrato do `/status` com exemplo dos três estados |
+| `status.example.json` | Contrato do `/status` com exemplo dos quatro estados (ligado, acordando, desligando, desligado) e descrições |
 
 ## Ligar no gateway real
 

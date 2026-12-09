@@ -5,7 +5,6 @@
 //   c      centro no mundo [x,y,z], usado pelas setas; r raio em px para aparar a seta.
 
 import { P, S, box, plate, shadow, label, pill, container, topIcon, roundBox, flatIcon, esc } from './iso.js';
-import { showCpu, fmtMem } from './units.js';
 
 export const STATE = {
   running: { text: 'ligado', tone: 'run' },
@@ -68,7 +67,7 @@ export function Client({ x, y, caption = 'Internet · *.site.com' }) {
     + [-0.5, 0, 0.5].map((k) => `<ellipse cx="${f(sx)}" cy="${f(sy + R * k)}" rx="${f(R * Math.sqrt(1 - k * k))}" ry="${f(R * 0.16 * Math.sqrt(1 - k * k))}"/>`).join('')
     + `</g><circle class="globe-rim" cx="${f(sx)}" cy="${f(sy)}" r="${R}"/>`;
   return piece({
-    depth: x + y + 3.2, svg: `<g class="internet">${svg}</g>`,
+    depth: x + y + 3.2, svg: `<g class="internet" data-tip="internet">${svg}</g>`,
     labels: [pill(caption, [bx, by + rb * Ky + 18])],
     c: [cx, cy, 1.2], r: 34,
   });
@@ -100,7 +99,7 @@ export function Caddy({ x, y, caption = 'HTTPS → NodePort' }) {
     + `<g class="keyhole" transform="matrix(${(-C).toFixed(4)} 0.5 0 1 ${f(kc[0])} ${f(kc[1])})"><circle cx="0" cy="-3" r="3.6"/><path d="M-2,-1 L2,-1 L3,7 L-3,7 Z"/></g>`;
   const lv = P(x, y + d, h * 0.5);
   return piece({
-    depth: x + y + w + d, svg: `<g class="caddy">${svg}</g>`,
+    depth: x + y + w + d, svg: `<g class="caddy" data-tip="caddy">${svg}</g>`,
     labels: [pill(caption, [lv[0] - 14, lv[1]], { align: 'end' })],
     c: [x + w / 2, y + d / 2, h / 2], r: 44,
   });
@@ -157,7 +156,7 @@ export function Gateway({ x, y, apps = [], caption = '', nodePort = 30080 }) {
   svg += `<polygon class="gw-strip" points="${quadY(x0 - 0.12, x0 + step * n - step + s + 0.12, zl - 0.1, zl + s + 0.1, y + d)}"/>`;
   apps.forEach((a, k) => {
     const st = STATE[a.state] || STATE.stopped, xa = x0 + k * step;
-    svg += `<polygon class="led led-${st.tone}" points="${quadY(xa, xa + s, zl, zl + s, y + d)}"><title>${esc(a.name)} · ${st.text}</title></polygon>`;
+    svg += `<polygon class="led led-${st.tone}" data-app="${esc(a.name)}" data-tip="app:${esc(a.name)}" points="${quadY(xa, xa + s, zl, zl + s, y + d)}"/>`;
   });
 
   // ponta (face +x): porta NodePort e frestas
@@ -169,14 +168,14 @@ export function Gateway({ x, y, apps = [], caption = '', nodePort = 30080 }) {
     pill(caption, [lv[0] - 14, lv[1]], { key: 'gw', reserve: 22, align: 'end' }),
     pill(`:${nodePort}`, (([sx, sy]) => [sx + 12, sy + 10])(P(x + w, y + 0.6, 0.2)), { tone: 'host', align: 'start' }),
   ];
-  return { layer: 'block', depth: x + y + w + d, svg: `<g class="gateway">${svg}</g>`, labels, c: [x + w / 2, y + d / 2, h / 2], r: 52 };
+  return { layer: 'block', depth: x + y + w + d, svg: `<g class="gateway" data-tip="gateway">${svg}</g>`, labels, c: [x + w / 2, y + d / 2, h / 2], r: 52 };
 }
 
 /** Namespace: placa grande e tracejada com o nome no canto de trás. */
 export function Namespace({ x, y, w, d, name, count = 0 }) {
   return piece({
     layer: 'plate', depth: -1000,
-    svg: plate({ x, y, w, d, tone: 'ns' }),
+    svg: `<g data-tip="ns:${esc(name)}">${plate({ x, y, w, d, tone: 'ns' })}</g>`,
     labels: [pill(`namespace ${name}${count ? ` · ${count} ${count === 1 ? 'app' : 'apps'}` : ''}`, (([sx, sy]) => [sx + 8, sy - 16])(P(x, y, 0)), { tone: 'ns', align: 'start' })],
   });
 }
@@ -218,12 +217,11 @@ export function Service({ x, y, app }) {
   }
   // miolo: o IP estável
   svg += `<ellipse class="svc-hub" cx="${f(tx)}" cy="${f(ty)}" rx="${f(rx * 0.26)}" ry="${f(ry * 0.26)}"/>`;
-  const ready = st.filter((s0) => s0 === 'running').length;
-  svg = `<g class="service"><title>${esc(`svc/${app.name} :${app.port} · ${ready} de ${st.length} endpoints prontos`)}</title>${svg}</g>`;
+  svg = `<g class="service" data-app="${esc(app.name)}" data-tip="svc:${esc(app.name)}">${svg}</g>`;
 
   return piece({
     depth: x + y + 2.2 + 1.2, svg,
-    labels: [pill(`svc/${app.name} :${app.port}`, [tx, by + ry + 18])],
+    labels: [`<g data-app="${esc(app.name)}" data-tip="svc:${esc(app.name)}">${pill(`svc/${app.name} :${app.port}`, [tx, by + ry + 18])}</g>`],
     c: [cx, cy, h / 2], r: 28,
   });
 }
@@ -258,11 +256,6 @@ export function podLevel(pod, limits) {
   const f = [pod.usage.cpu / limits.cpu, pod.usage.memory / limits.memory].filter((v) => Number.isFinite(v));
   return f.length ? Math.max(...f) : null;
 }
-export function podTip(pod, limits) {
-  if (!pod) return '';
-  const u = pod.usage;
-  return `${pod.name}${u ? ` · CPU ${showCpu(u.cpu)} (limite ${showCpu(limits.cpu)}) · memória ${fmtMem(u.memory)} (limite ${fmtMem(limits.memory)})` : ' · sem métricas ainda'}`;
-}
 
 /** Estado de cada réplica: as prontas ligadas, as que faltam iniciando. */
 export function podStates(app) {
@@ -281,18 +274,19 @@ export function Deployment({ x, y, app, statusText }) {
   const pods = slots.map((p) => {
     const pod = states[p.i] === 'running' ? ready[p.i] : null, key = `${app.name}:${p.i}`;
     if (states[p.i] === 'running') meta.push({ key, i: p.i, geom: { x: p.x, y: p.y, z: p.z, w: p.w, d: p.d, h: p.h } });
-    return Pod({ ...p, state: states[p.i], level: states[p.i] === 'running' ? (podLevel(pod, lim) ?? 1) : null, key, tip: podTip(pod, lim) });
+    return Pod({ ...p, state: states[p.i], level: states[p.i] === 'running' ? (podLevel(pod, lim) ?? 1) : null, key });
   }).join('');
   const hidden = states.length - slots.length;
   const extra = '';
+  const tag = (svg) => `<g data-app="${esc(app.name)}" data-tip="app:${esc(app.name)}">${svg}</g>`;
   return [
-    piece({ layer: 'plate', depth: x + y, svg: plate({ x, y, w, d, tone: 'deploy' }) }),
+    piece({ layer: 'plate', depth: x + y, svg: tag(plate({ x, y, w, d, tone: 'deploy' })) }),
     piece({
       depth: x + y + w + d,
-      svg: pods + extra,
+      svg: `<g class="pods" data-app="${esc(app.name)}" data-tip="app:${esc(app.name)}">${pods}${extra}</g>`,
       labels: [
-        pill(statusText, (([sx, sy]) => [sx + 14, sy - 24])(P(x + w, y, 0)), { tone: st.tone, dot: true, key: `st-${app.name}`, reserve: Math.max(24, statusText.length + 2), align: 'start' }),
-        pill(app.host, below(P(x + w, y + d, 0), 22), { tone: 'host' }),
+        tag(pill(statusText, (([sx, sy]) => [sx + 14, sy - 24])(P(x + w, y, 0)), { tone: st.tone, dot: true, key: `st-${app.name}`, reserve: Math.max(24, statusText.length + 2), align: 'start' })),
+        tag(pill(app.host, below(P(x + w, y + d, 0), 22), { tone: 'host' })),
         ...(hidden > 0 ? [pill(`+${hidden} pods fora da pilha`, (([sx, sy]) => [sx + 16, sy - 4])(P(x + w, y + d * 0.5, 0)), { tone: 'host', align: 'start' })] : []),
       ],
       pods: meta,

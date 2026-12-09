@@ -70,8 +70,9 @@ export function container({ x, y, z = 0, w = 1.6, d = 0.8, h = 0.8, tone = 'neut
   const i = Math.min(w, d) * 0.14;
   const roof = [P(x + i, y + i, z + h), P(x + w - i, y + i, z + h), P(x + w - i, y + d - i, z + h), P(x + i, y + d - i, z + h)];
   const head = tip ? `<title>${esc(tip)}</title>` : '';
+  const ref = key ? ` data-tip="pod:${esc(key)}"` : '';
   return box({ x, y, z, w, d, h, tone, cls: `ctr ${cls}` })
-    .replace(/^<g /, `<g${key ? ` data-pod="${esc(key)}"` : ''} `)
+    .replace(/^<g /, `<g${key ? ` data-pod="${esc(key)}"` : ''}${ref} `)
     .replace(/<\/g>$/, `${det}<polygon class="roof" points="${pts(roof)}"/>${head}</g>`);
 }
 
