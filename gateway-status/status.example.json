@@ -3,7 +3,7 @@
   "gateway": {
     "namespaces": [
       "default",
-      "pessoal"
+      "personal"
     ],
     "nodePort": 30080,
     "idleTimeoutSeconds": 600,
@@ -14,7 +14,7 @@
       "name": "books",
       "namespace": "default",
       "host": "books.site.com",
-      "description": "Catálogo de livros (FastAPI)",
+      "description": "Book catalog (FastAPI)",
       "port": 8080,
       "state": "running",
       "readyReplicas": 6,
@@ -96,9 +96,9 @@
     },
     {
       "name": "agenda",
-      "namespace": "pessoal",
+      "namespace": "personal",
       "host": "agenda.site.com",
-      "description": "Agenda pessoal e lembretes (Node.js)",
+      "description": "Personal calendar and reminders (Node.js)",
       "port": 3000,
       "state": "waking",
       "readyReplicas": 0,
@@ -123,10 +123,10 @@
       ]
     },
     {
-      "name": "fotos",
+      "name": "photos",
       "namespace": "default",
-      "host": "fotos.site.com",
-      "description": "Galeria de fotos com miniaturas (Django)",
+      "host": "photos.site.com",
+      "description": "Galeria de photos com miniaturas (Django)",
       "port": 8000,
       "state": "running",
       "readyReplicas": 1,
@@ -147,7 +147,7 @@
       },
       "pods": [
         {
-          "name": "fotos-5c6b4-h8dqx",
+          "name": "photos-5c6b4-h8dqx",
           "ready": true,
           "usage": {
             "cpu": "174m",
@@ -160,7 +160,7 @@
       "name": "blog",
       "namespace": "default",
       "host": "blog.site.com",
-      "description": "Blog estático com painel de edição (Next.js)",
+      "description": "Static blog with an editing dashboard (Next.js)",
       "port": 3000,
       "state": "stopping",
       "readyReplicas": 1,
@@ -192,9 +192,9 @@
     },
     {
       "name": "wiki",
-      "namespace": "pessoal",
+      "namespace": "personal",
       "host": "wiki.site.com",
-      "description": "Wiki de anotações (Go)",
+      "description": "Notes wiki (Go)",
       "port": 8080,
       "state": "stopped",
       "readyReplicas": 0,

@@ -19,9 +19,9 @@ import (
 
 const gatewayLabel = "gateway=enabled"
 
-// clusterCache guarda Deployments (com gateway=enabled) e Pods de cada namespace
-// observado, alimentados por watch. Assim o caminho da requisição e o /status
-// não consultam a API do Kubernetes.
+// clusterCache holds the Deployments (with gateway=enabled) and Pods of every
+// watched namespace, fed by watch. This way neither the request path nor
+// /status has to query the Kubernetes API.
 type clusterCache struct {
 	namespaces []string
 	factories  []informers.SharedInformerFactory
@@ -30,8 +30,8 @@ type clusterCache struct {
 	synced     []cache.InformerSynced
 }
 
-// newClusterCache monta os informers. onDeployments é chamado a cada mudança
-// em algum Deployment observado (e a cada resync).
+// newClusterCache builds the informers. onDeployments is called on every change
+// to a watched Deployment (and on every resync).
 func newClusterCache(cs kubernetes.Interface, namespaces []string, resync time.Duration, onDeployments func()) (*clusterCache, error) {
 	c := &clusterCache{
 		namespaces: namespaces,
@@ -44,7 +44,7 @@ func newClusterCache(cs kubernetes.Interface, namespaces []string, resync time.D
 		DeleteFunc: func(any) { onDeployments() },
 	}
 	for _, ns := range namespaces {
-		// Deployments: só os marcados para o gateway.
+		// Deployments: only the ones labeled for the gateway.
 		df := informers.NewSharedInformerFactoryWithOptions(cs, resync,
 			informers.WithNamespace(ns),
 			informers.WithTweakListOptions(func(o *metav1.ListOptions) { o.LabelSelector = gatewayLabel }))
@@ -52,7 +52,7 @@ func newClusterCache(cs kubernetes.Interface, namespaces []string, resync time.D
 		if _, err := di.Informer().AddEventHandler(handler); err != nil {
 			return nil, fmt.Errorf("namespace %s: %w", ns, err)
 		}
-		// Pods: todos do namespace (os pods não herdam o label gateway=enabled).
+		// Pods: all of them in the namespace (pods do not inherit the gateway=enabled label).
 		pf := informers.NewSharedInformerFactoryWithOptions(cs, 0, informers.WithNamespace(ns))
 		pi := pf.Core().V1().Pods()
 
@@ -70,7 +70,7 @@ func (c *clusterCache) start(ctx context.Context) {
 	}
 }
 
-// waitForSync espera a primeira listagem de tudo.
+// waitForSync waits for the initial listing of everything.
 func (c *clusterCache) waitForSync(ctx context.Context) bool {
 	return cache.WaitForCacheSync(ctx.Done(), c.synced...)
 }
@@ -84,8 +84,8 @@ func (c *clusterCache) hasSynced() bool {
 	return true
 }
 
-// deployments devolve os Deployments observados, na ordem dos namespaces da
-// configuração e por nome dentro de cada um.
+// deployments returns the watched Deployments, in the configured namespace
+// order and by name within each namespace.
 func (c *clusterCache) deployments() []*appsv1.Deployment {
 	var out []*appsv1.Deployment
 	for _, ns := range c.namespaces {
@@ -111,8 +111,8 @@ func (c *clusterCache) deployment(ns, name string) *appsv1.Deployment {
 	return d
 }
 
-// podsFor devolve os pods do namespace que casam com o seletor, por nome,
-// sem os que já terminaram (Succeeded/Failed).
+// podsFor returns the namespace's pods that match the selector, sorted by name,
+// excluding those that have finished (Succeeded/Failed).
 func (c *clusterCache) podsFor(ns string, sel labels.Selector) []*corev1.Pod {
 	l, ok := c.pods[ns]
 	if !ok || sel == nil {
@@ -142,7 +142,7 @@ func podReady(p *corev1.Pod) bool {
 	return false
 }
 
-// desiredReplicas trata spec.replicas ausente como 1, como o Kubernetes faz.
+// desiredReplicas treats a missing spec.replicas as 1, as Kubernetes does.
 func desiredReplicas(d *appsv1.Deployment) int32 {
 	if d.Spec.Replicas == nil {
 		return 1

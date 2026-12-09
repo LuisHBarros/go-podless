@@ -1,6 +1,6 @@
-// Gateway scale-to-zero para K3s: identifica o app pelo Host, escala o
-// Deployment para 1 quando chega requisição, segura a requisição até o pod
-// responder e escala para 0 depois de um tempo sem uso.
+// Scale-to-zero gateway for K3s: picks the app by the Host header, scales its
+// Deployment up when a request arrives, holds the request until the pod
+// answers, and scales it back to 0 after a period without traffic.
 package main
 
 import (
@@ -56,14 +56,14 @@ func main() {
 	ok := cc.waitForSync(syncCtx)
 	cancel()
 	if !ok {
-		log.Fatal("cache do Kubernetes não sincronizou; confira o RBAC em cada namespace de GATEWAY_NAMESPACES")
+		log.Fatal("Kubernetes cache did not sync; check the RBAC in every namespace of GATEWAY_NAMESPACES")
 	}
 	g.rebuild()
-	log.Printf("observando %s; %d app(s); ocioso após %s", strings.Join(cfg.Namespaces, ", "), len(g.snapshot()), cfg.IdleTimeout)
+	log.Printf("watching %s; %d app(s); idle after %s", strings.Join(cfg.Namespaces, ", "), len(g.snapshot()), cfg.IdleTimeout)
 
 	if cfg.UIDir != "" {
 		if _, err := os.Stat(cfg.UIDir); err != nil {
-			log.Printf("painel indisponível: %v", err)
+			log.Printf("dashboard unavailable: %v", err)
 		}
 	}
 
@@ -78,7 +78,7 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			log.Printf("ouvindo em %s", s.Addr)
+			log.Printf("listening on %s", s.Addr)
 			if err := s.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				log.Printf("%s: %v", s.Addr, err)
 				stop()
@@ -87,7 +87,7 @@ func main() {
 	}
 
 	<-ctx.Done()
-	log.Print("encerrando")
+	log.Print("shutting down")
 	shutdown, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	for _, s := range servers {
@@ -96,7 +96,7 @@ func main() {
 	wg.Wait()
 }
 
-// restConfig usa a ServiceAccount dentro do cluster, ou KUBECONFIG fora dele.
+// restConfig uses the ServiceAccount inside the cluster, or KUBECONFIG outside it.
 func restConfig() (*rest.Config, error) {
 	if path := os.Getenv("KUBECONFIG"); path != "" {
 		return clientcmd.BuildConfigFromFlags("", path)

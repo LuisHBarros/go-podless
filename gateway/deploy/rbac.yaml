@@ -1,12 +1,12 @@
-# ServiceAccount do gateway (no namespace onde ele roda: default).
+# The gateway's ServiceAccount (in the namespace it runs in: default).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: gateway
   namespace: default
 ---
-# Repita a Role e o RoleBinding abaixo para cada namespace de GATEWAY_NAMESPACES,
-# trocando só metadata.namespace. O subject continua apontando para default/gateway.
+# Repeat the Role and RoleBinding below for every namespace in GATEWAY_NAMESPACES,
+# changing only metadata.namespace. The subject keeps pointing to default/gateway.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

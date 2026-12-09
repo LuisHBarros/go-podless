@@ -77,16 +77,16 @@ func pod(ns, app, name string, ready bool) *corev1.Pod {
 	}
 }
 
-// harness: fake clientset + cache + gateway apontando para um backend local.
+// harness: fake clientset + cache + gateway pointed at a local backend.
 type harness struct {
 	t        *testing.T
 	cs       *fake.Clientset
 	g        *gateway
 	backend  *httptest.Server
-	updates  atomic.Int32 // UpdateScale chamados
-	gets     atomic.Int32 // GetScale chamados
+	updates  atomic.Int32 // UpdateScale calls
+	gets     atomic.Int32 // GetScale calls
 	lastSet  atomic.Int32
-	autoBoot bool // ao escalar para N, marca N réplicas prontas (simula o controller)
+	autoBoot bool // when scaling to N, mark N replicas ready (simulates the controller)
 }
 
 func newHarness(t *testing.T, namespaces []string, objs ...runtime.Object) *harness {
@@ -153,7 +153,7 @@ func newHarness(t *testing.T, namespaces []string, objs ...runtime.Object) *harn
 	t.Cleanup(cancel)
 	cc.start(ctx)
 	if !cc.waitForSync(ctx) {
-		t.Fatal("cache não sincronizou")
+		t.Fatal("cache did not sync")
 	}
 	h.g.rebuild()
 	return h
@@ -166,73 +166,73 @@ func (h *harness) do(host, path, body string) *httptest.ResponseRecorder {
 	return w
 }
 
-// eventually espera o watch entregar uma mudança no cache.
+// eventually waits for the watch to deliver a change to the cache.
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
-			t.Fatalf("tempo esgotado esperando: %s", what)
+			t.Fatalf("timed out waiting for: %s", what)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
 }
 
 func TestDiscovery(t *testing.T) {
-	dup := deployment("pessoal", "books2", "books.site.com", "80", 0, 0)
-	h := newHarness(t, []string{"default", "pessoal"},
+	dup := deployment("personal", "books2", "books.site.com", "80", 0, 0)
+	h := newHarness(t, []string{"default", "personal"},
 		deployment("default", "books", "Books.Site.com", "8000", 0, 0),
-		deployment("pessoal", "agenda", "agenda.site.com", "3000", 0, 0),
-		deployment("default", "semhost", "", "80", 0, 0),
-		deployment("default", "portaruim", "x.site.com", "abc", 0, 0),
-		deployment("outro", "fora", "fora.site.com", "80", 0, 0), // namespace não observado
+		deployment("personal", "agenda", "agenda.site.com", "3000", 0, 0),
+		deployment("default", "nohost", "", "80", 0, 0),
+		deployment("default", "badport", "x.site.com", "abc", 0, 0),
+		deployment("other", "outside", "outside.site.com", "80", 0, 0), // namespace not watched
 		dup,
 	)
 	g := h.g
 	if a, ok := g.lookup("books.site.com"); !ok || a.namespace != "default" || a.port != 8000 {
 		t.Fatalf("books: %+v %v", a, ok)
 	}
-	if a, ok := g.lookup("agenda.site.com"); !ok || a.namespace != "pessoal" {
+	if a, ok := g.lookup("agenda.site.com"); !ok || a.namespace != "personal" {
 		t.Fatalf("agenda: %+v %v", a, ok)
 	}
-	for _, host := range []string{"x.site.com", "fora.site.com"} {
+	for _, host := range []string{"x.site.com", "outside.site.com"} {
 		if _, ok := g.lookup(host); ok {
-			t.Errorf("%s não devia ser publicado", host)
+			t.Errorf("%s should not be published", host)
 		}
 	}
 	if n := len(g.snapshot()); n != 2 {
-		t.Errorf("apps = %d, quero 2", n)
+		t.Errorf("apps = %d, want 2", n)
 	}
 
-	// endereço real do Service
+	// real Service address
 	real := newGateway(defaultConfig(), nil, nil, nil)
-	if got := real.resolve("pessoal", "agenda", 3000); got != "agenda.pessoal.svc.cluster.local:3000" {
+	if got := real.resolve("personal", "agenda", 3000); got != "agenda.personal.svc.cluster.local:3000" {
 		t.Errorf("resolve = %s", got)
 	}
 
-	// Deployment novo chega pelo watch e mantém os contadores dos antigos.
+	// A new Deployment arrives via watch, and existing ones keep their counters.
 	books, _ := g.lookup("books.site.com")
 	books.begin()
 	books.end()
 	if _, err := h.cs.AppsV1().Deployments("default").Create(context.Background(),
-		deployment("default", "fotos", "fotos.site.com", "8000", 0, 0), metav1.CreateOptions{}); err != nil {
+		deployment("default", "photos", "photos.site.com", "8000", 0, 0), metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "fotos publicado", func() bool { _, ok := g.lookup("fotos.site.com"); return ok })
+	eventually(t, "photos published", func() bool { _, ok := g.lookup("photos.site.com"); return ok })
 	if again, _ := g.lookup("books.site.com"); again != books {
-		t.Error("books foi recriado e perdeu os contadores")
+		t.Error("books was recreated and lost its counters")
 	}
 
-	// Remoção também chega pelo watch.
-	if err := h.cs.AppsV1().Deployments("pessoal").Delete(context.Background(), "agenda", metav1.DeleteOptions{}); err != nil {
+	// Removal also arrives via watch.
+	if err := h.cs.AppsV1().Deployments("personal").Delete(context.Background(), "agenda", metav1.DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "agenda removido", func() bool { _, ok := g.lookup("agenda.site.com"); return !ok })
+	eventually(t, "agenda removed", func() bool { _, ok := g.lookup("agenda.site.com"); return !ok })
 }
 
 func TestUnknownHost(t *testing.T) {
 	h := newHarness(t, []string{"default"})
-	if w := h.do("nada.site.com", "/", ""); w.Code != http.StatusNotFound {
+	if w := h.do("nothing.site.com", "/", ""); w.Code != http.StatusNotFound {
 		t.Fatalf("status %d", w.Code)
 	}
 }
@@ -240,16 +240,16 @@ func TestUnknownHost(t *testing.T) {
 func TestRunningAppSkipsAPI(t *testing.T) {
 	h := newHarness(t, []string{"default"}, deployment("default", "books", "books.site.com", "8000", 1, 1))
 	for i := 0; i < 5; i++ {
-		w := h.do("books.site.com:443", "/livros", "abc")
-		if w.Code != 200 || !strings.Contains(w.Body.String(), "path=/livros len=3") {
-			t.Fatalf("resposta %d %q", w.Code, w.Body.String())
+		w := h.do("books.site.com:443", "/books", "abc")
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "path=/books len=3") {
+			t.Fatalf("response %d %q", w.Code, w.Body.String())
 		}
 		if !strings.Contains(w.Body.String(), "host=books.site.com:443") {
-			t.Errorf("Host original não foi repassado: %q", w.Body.String())
+			t.Errorf("original Host was not forwarded: %q", w.Body.String())
 		}
 	}
 	if n := h.gets.Load() + h.updates.Load(); n != 0 {
-		t.Errorf("chamou a API %d vezes com o app ligado", n)
+		t.Errorf("called the API %d times with the app running", n)
 	}
 }
 
@@ -267,14 +267,14 @@ func TestColdStartConcurrent(t *testing.T) {
 	wg.Wait()
 	for i, c := range codes {
 		if c != 200 {
-			t.Errorf("requisição %d: %d", i, c)
+			t.Errorf("request %d: %d", i, c)
 		}
 	}
 	if n := h.updates.Load(); n != 1 {
-		t.Errorf("UpdateScale chamado %d vezes, quero 1", n)
+		t.Errorf("UpdateScale called %d times, want 1", n)
 	}
 	if h.lastSet.Load() != 1 {
-		t.Errorf("escalou para %d", h.lastSet.Load())
+		t.Errorf("scaled to %d", h.lastSet.Load())
 	}
 }
 
@@ -288,7 +288,7 @@ func TestWakeReplicasAnnotation(t *testing.T) {
 			d.Annotations[annotationReplicas] = tc.val
 		}
 		if got := wakeReplicas(d); got != tc.want {
-			t.Errorf("gateway/replicas=%q: %d, quero %d", tc.val, got, tc.want)
+			t.Errorf("gateway/replicas=%q: %d, want %d", tc.val, got, tc.want)
 		}
 	}
 
@@ -299,7 +299,7 @@ func TestWakeReplicasAnnotation(t *testing.T) {
 		t.Fatalf("status %d", w.Code)
 	}
 	if h.lastSet.Load() != 3 {
-		t.Errorf("acordou com %d réplicas, quero 3", h.lastSet.Load())
+		t.Errorf("woke up with %d replicas, want 3", h.lastSet.Load())
 	}
 }
 
@@ -313,32 +313,32 @@ func TestRequestsPerSecond(t *testing.T) {
 	a, _ := h.g.lookup("books.site.com")
 	now := time.Now()
 	if r := a.rate(now.Add(-time.Second)); r != 0 {
-		t.Errorf("antes das requisições: %v req/s, quero 0", r)
+		t.Errorf("before the requests: %v req/s, want 0", r)
 	}
-	// As 25 terminaram neste segundo ou no anterior: no próximo segundo fechado entram todas.
+	// All 25 finished in this second or the previous one: the next closed second counts them all.
 	if r := a.rate(now.Add(2 * time.Second)); r != 2.5 {
-		t.Errorf("logo depois: %v req/s, quero 2.5", r)
+		t.Errorf("right after: %v req/s, want 2.5", r)
 	}
 	if r := a.rate(now.Add((rateWindow + 2) * time.Second)); r != 0 {
-		t.Errorf("fora da janela: %v req/s, quero 0", r)
+		t.Errorf("outside the window: %v req/s, want 0", r)
 	}
 
-	// Baldes reaproveitados: segundos antigos no mesmo índice não somam.
+	// Reused buckets: old seconds at the same index are not counted.
 	var b app
 	base := time.Unix(1_000_000, 0)
-	for i := range 30 { // 30 s seguidos, 2 por segundo
+	for i := range 30 { // 30 s in a row, 2 per second
 		for range 2 {
 			b.countDone(base.Add(time.Duration(i) * time.Second))
 		}
 	}
 	if r := b.rate(base.Add(30 * time.Second)); r != 2 {
-		t.Errorf("carga constante: %v req/s, quero 2", r)
+		t.Errorf("steady load: %v req/s, want 2", r)
 	}
 }
 
 func TestWakeTimeout(t *testing.T) {
 	h := newHarness(t, []string{"default"}, deployment("default", "books", "books.site.com", "8000", 0, 0))
-	h.autoBoot = false // o pod nunca fica pronto
+	h.autoBoot = false // the pod never becomes ready
 	h.g.cfg.WakeTimeout = 150 * time.Millisecond
 	w := h.do("books.site.com", "/", "")
 	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" {
@@ -346,78 +346,78 @@ func TestWakeTimeout(t *testing.T) {
 	}
 	a, _ := h.g.lookup("books.site.com")
 	if a.counters().active != 0 {
-		t.Error("contador de ativas não voltou a 0")
+		t.Error("active counter did not return to 0")
 	}
 }
 
 func TestReaper(t *testing.T) {
 	h := newHarness(t, []string{"default"},
 		deployment("default", "books", "books.site.com", "8000", 1, 1),
-		deployment("default", "fotos", "fotos.site.com", "8000", 1, 1),
+		deployment("default", "photos", "photos.site.com", "8000", 1, 1),
 		deployment("default", "wiki", "wiki.site.com", "8000", 0, 0),
 	)
 	g := h.g
 	g.cfg.IdleTimeout = time.Minute
 	books, _ := g.lookup("books.site.com")
-	fotos, _ := g.lookup("fotos.site.com")
+	photos, _ := g.lookup("photos.site.com")
 	wiki, _ := g.lookup("wiki.site.com")
 	old := time.Now().Add(-2 * time.Minute)
-	for _, a := range []*app{books, fotos, wiki} {
+	for _, a := range []*app{books, photos, wiki} {
 		a.mu.Lock()
 		a.last = old
 		a.mu.Unlock()
 	}
-	fotos.begin() // fotos tem requisição em andamento
-	fotos.mu.Lock()
-	fotos.last = old
-	fotos.mu.Unlock()
+	photos.begin() // photos has a request in flight
+	photos.mu.Lock()
+	photos.last = old
+	photos.mu.Unlock()
 
 	g.reapOnce(context.Background())
 	if n := h.updates.Load(); n != 1 || h.lastSet.Load() != 0 {
-		t.Fatalf("updates=%d lastSet=%d; quero só books para 0", n, h.lastSet.Load())
+		t.Fatalf("updates=%d lastSet=%d; want only books scaled to 0", n, h.lastSet.Load())
 	}
-	if !books.down.Load() || fotos.down.Load() {
-		t.Error("estado down errado")
+	if !books.down.Load() || photos.down.Load() {
+		t.Error("wrong down state")
 	}
 	if n := h.gets.Load(); n != 1 {
-		t.Errorf("GetScale chamado %d vezes; wiki já desligado não devia consultar a API", n)
+		t.Errorf("GetScale called %d times; wiki, already stopped, should not query the API", n)
 	}
 
-	// Antes do watch trazer a escala, o /status já mostra books desligando.
+	// Before the watch delivers the scale, /status already shows books stopping.
 	st := g.status(context.Background())
 	if s := st.Apps[0]; s.Name != "books" || s.DesiredReplicas != 0 {
-		t.Errorf("books no status: %+v", s)
+		t.Errorf("books in status: %+v", s)
 	}
 
-	// Requisição nova acorda de novo, mesmo com o cache atrasado.
+	// A new request wakes it up again, even with a stale cache.
 	if w := h.do("books.site.com", "/", ""); w.Code != 200 {
-		t.Fatalf("acordar de novo: %d", w.Code)
+		t.Fatalf("wake again: %d", w.Code)
 	}
 	if h.lastSet.Load() != 1 || books.down.Load() {
-		t.Errorf("não voltou para 1 (lastSet=%d)", h.lastSet.Load())
+		t.Errorf("did not go back to 1 (lastSet=%d)", h.lastSet.Load())
 	}
 
-	// Recém-usado: o reaper não mexe.
+	// Recently used: the reaper leaves it alone.
 	before := h.updates.Load()
 	g.reapOnce(context.Background())
 	if h.updates.Load() != before {
-		t.Error("reaper desligou app recém-usado")
+		t.Error("reaper shut down a recently used app")
 	}
 }
 
 func TestStatus(t *testing.T) {
-	stopping := deployment("default", "fotos", "fotos.site.com", "8000", 0, 1)
-	h := newHarness(t, []string{"default", "pessoal"},
+	stopping := deployment("default", "photos", "photos.site.com", "8000", 0, 1)
+	h := newHarness(t, []string{"default", "personal"},
 		deployment("default", "books", "books.site.com", "8080", 3, 2),
 		stopping,
-		deployment("pessoal", "agenda", "agenda.site.com", "3000", 1, 0),
-		deployment("pessoal", "wiki", "wiki.site.com", "8080", 0, 0),
+		deployment("personal", "agenda", "agenda.site.com", "3000", 1, 0),
+		deployment("personal", "wiki", "wiki.site.com", "8080", 0, 0),
 		pod("default", "books", "books-a", true),
 		pod("default", "books", "books-b", true),
 		pod("default", "books", "books-c", false),
-		pod("default", "fotos", "fotos-a", true),
-		pod("pessoal", "agenda", "agenda-a", false),
-		pod("default", "outro", "outro-a", true),
+		pod("default", "photos", "photos-a", true),
+		pod("personal", "agenda", "agenda-a", false),
+		pod("default", "other", "other-a", true),
 	)
 	mcs := metricsfake.NewSimpleClientset()
 	mcs.PrependReactor("list", "pods", func(a k8stesting.Action) (bool, runtime.Object, error) {
@@ -458,7 +458,7 @@ func TestStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := strings.Join(st.Gateway.Namespaces, ","); got != "default,pessoal" {
+	if got := strings.Join(st.Gateway.Namespaces, ","); got != "default,personal" {
 		t.Errorf("namespaces %s", got)
 	}
 	if st.Gateway.NodePort != 30080 || st.Gateway.IdleTimeoutSeconds != 600 || st.Gateway.DiscoveryIntervalSeconds != 15 {
@@ -470,12 +470,12 @@ func TestStatus(t *testing.T) {
 		names = append(names, a.Namespace+"/"+a.Name)
 		byName[a.Name] = a
 	}
-	if got := strings.Join(names, " "); got != "default/books default/fotos pessoal/agenda pessoal/wiki" {
-		t.Errorf("ordem %s", got)
+	if got := strings.Join(names, " "); got != "default/books default/photos personal/agenda personal/wiki" {
+		t.Errorf("order %s", got)
 	}
-	for name, want := range map[string]string{"books": "running", "fotos": "stopping", "agenda": "waking", "wiki": "stopped"} {
+	for name, want := range map[string]string{"books": "running", "photos": "stopping", "agenda": "waking", "wiki": "stopped"} {
 		if byName[name].State != want {
-			t.Errorf("%s: estado %s, quero %s", name, byName[name].State, want)
+			t.Errorf("%s: state %s, want %s", name, byName[name].State, want)
 		}
 	}
 
@@ -484,19 +484,19 @@ func TestStatus(t *testing.T) {
 		t.Errorf("books %+v", b)
 	}
 	if b.Resources.Limits["cpu"] != "500m" || b.Resources.Limits["memory"] != "256Mi" {
-		t.Errorf("limites %v", b.Resources.Limits)
+		t.Errorf("limits %v", b.Resources.Limits)
 	}
 	if len(b.Pods) != 3 || b.Pods[0].Name != "books-a" || !b.Pods[0].Ready || b.Pods[2].Ready {
 		t.Errorf("pods %+v", b.Pods)
 	}
 	if u := b.Pods[0].Usage; u == nil || u.CPU != "145m" || u.Memory != "151Mi" {
-		t.Errorf("uso de books-a %+v", u)
+		t.Errorf("books-a usage %+v", u)
 	}
 	if b.Pods[2].Usage != nil {
-		t.Error("books-c sem métricas devia ser null")
+		t.Error("books-c without metrics should be null")
 	}
 	if b.Usage == nil || b.Usage.CPU != "245m" || b.Usage.Memory != "252Mi" {
-		t.Errorf("uso de books %+v", b.Usage)
+		t.Errorf("books usage %+v", b.Usage)
 	}
 
 	a := byName["agenda"]
@@ -508,29 +508,29 @@ func TestStatus(t *testing.T) {
 		t.Errorf("wiki %+v", w)
 	}
 
-	// JSON cru: campos null e listas vazias como o painel espera.
+	// Raw JSON: null fields and empty lists, as the dashboard expects.
 	raw, _ := json.Marshal(w)
 	for _, want := range []string{`"usage":null`, `"pods":[]`, `"lastRequestAt":null`, `"idleShutdownInSeconds":null`} {
 		if !strings.Contains(string(raw), want) {
-			t.Errorf("wiki sem %s: %s", want, raw)
+			t.Errorf("wiki missing %s: %s", want, raw)
 		}
 	}
 }
 
 func TestStatusMatchesExampleContract(t *testing.T) {
-	// Os campos do Go precisam bater com status.example.json do painel.
+	// The Go fields must match the dashboard's status.example.json.
 	example, err := os.ReadFile(filepath.Join("testdata", "status.example.json"))
 	if err != nil {
-		t.Skip("testdata/status.example.json ausente")
+		t.Skip("testdata/status.example.json missing")
 	}
 	var st StatusResponse
 	dec := json.NewDecoder(strings.NewReader(string(example)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&st); err != nil {
-		t.Fatalf("exemplo tem campo que o Go não conhece: %v", err)
+		t.Fatalf("example has a field Go does not know: %v", err)
 	}
 	if len(st.Apps) == 0 {
-		t.Fatal("exemplo sem apps")
+		t.Fatal("example has no apps")
 	}
 }
 
@@ -553,7 +553,7 @@ func TestUI(t *testing.T) {
 	resp, _ = client.Get(srv.URL + "/ui/")
 	body, _ := io.ReadAll(resp.Body)
 	if !strings.Contains(string(body), `<head>`+"\n"+`<meta name="status-url" content="/status">`) {
-		t.Errorf("meta não injetada: %s", body)
+		t.Errorf("meta not injected: %s", body)
 	}
 	resp, _ = client.Get(srv.URL + "/ui/js/app.js")
 	body, _ = io.ReadAll(resp.Body)
@@ -562,13 +562,13 @@ func TestUI(t *testing.T) {
 	}
 	resp, _ = client.Get(srv.URL + "/readyz")
 	if resp.StatusCode != http.StatusServiceUnavailable {
-		t.Errorf("readyz sem cache: %d", resp.StatusCode)
+		t.Errorf("readyz without cache: %d", resp.StatusCode)
 	}
 }
 
 func TestConfig(t *testing.T) {
 	env := map[string]string{
-		"GATEWAY_NAMESPACES":   " default, pessoal ,,default",
+		"GATEWAY_NAMESPACES":   " default, personal ,,default",
 		"GATEWAY_IDLE_TIMEOUT": "5m",
 		"GATEWAY_UI_DIR":       "",
 	}
@@ -576,12 +576,12 @@ func TestConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(c.Namespaces, ",") != "default,pessoal" || c.IdleTimeout != 5*time.Minute || c.UIDir != "" || c.Addr != ":8080" {
+	if strings.Join(c.Namespaces, ",") != "default,personal" || c.IdleTimeout != 5*time.Minute || c.UIDir != "" || c.Addr != ":8080" {
 		t.Errorf("%+v", c)
 	}
-	env["GATEWAY_WAKE_TIMEOUT"] = "dez"
+	env["GATEWAY_WAKE_TIMEOUT"] = "ten"
 	if _, err := loadConfig(func(k string) (string, bool) { v, ok := env[k]; return v, ok }); err == nil {
-		t.Error("duração inválida devia falhar")
+		t.Error("invalid duration should fail")
 	}
 }
 

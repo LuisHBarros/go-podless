@@ -8,14 +8,14 @@ import (
 	"time"
 )
 
-// adminHandler serve o painel e o /status numa porta separada da dos apps,
-// para que nenhum caminho de app colida com eles.
+// adminHandler serves the dashboard and /status on a port separate from the
+// apps' port, so no app path can collide with them.
 //
-//	/          → redireciona para /ui/
-//	/ui/       → painel (gateway-status), já apontando para /status
-//	/status    → JSON do estado dos apps
-//	/healthz   → 200 quando o processo responde
-//	/readyz    → 200 quando o cache do Kubernetes está sincronizado
+//	/          → redirects to /ui/
+//	/ui/       → dashboard (gateway-status), already pointed at /status
+//	/status    → JSON with the state of the apps
+//	/healthz   → 200 when the process responds
+//	/readyz    → 200 when the Kubernetes cache is synced
 func (g *gateway) adminHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/status", g.handleStatus)
@@ -24,7 +24,7 @@ func (g *gateway) adminHandler() http.Handler {
 	})
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		if g.cache == nil || !g.cache.hasSynced() {
-			http.Error(w, "cache não sincronizado", http.StatusServiceUnavailable)
+			http.Error(w, "cache not synced", http.StatusServiceUnavailable)
 			return
 		}
 		w.Write([]byte("ok\n"))
@@ -38,7 +38,7 @@ func (g *gateway) adminHandler() http.Handler {
 	return mux
 }
 
-// statusMeta aponta o painel para o /status do gateway.
+// statusMeta points the dashboard at the gateway's /status.
 var statusMeta = []byte(`<meta name="status-url" content="/status">`)
 
 func uiHandler(dir string) http.Handler {
@@ -46,15 +46,15 @@ func uiHandler(dir string) http.Handler {
 	index := filepath.Join(dir, "index.html")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/ui/" && r.URL.Path != "/ui/index.html" {
-			// Sem isto o navegador reaproveita JS/CSS antigos por heurística depois de
-			// um redeploy. no-cache revalida pelo Last-Modified (304 se não mudou).
+			// Without this the browser heuristically reuses stale JS/CSS after a
+			// redeploy. no-cache revalidates via Last-Modified (304 if unchanged).
 			w.Header().Set("Cache-Control", "no-cache")
 			files.ServeHTTP(w, r)
 			return
 		}
 		page, err := os.ReadFile(index)
 		if err != nil {
-			http.Error(w, "painel não encontrado em "+dir, http.StatusNotFound)
+			http.Error(w, "dashboard not found in "+dir, http.StatusNotFound)
 			return
 		}
 		page = injectStatusMeta(page)
@@ -64,8 +64,8 @@ func uiHandler(dir string) http.Handler {
 	})
 }
 
-// injectStatusMeta põe a meta logo depois de <head>. O painel usa a primeira
-// que achar, então uma meta já existente mais abaixo não atrapalha.
+// injectStatusMeta inserts the meta tag right after <head>. The dashboard uses
+// the first one it finds, so an existing meta further down does no harm.
 func injectStatusMeta(page []byte) []byte {
 	i := bytes.Index(bytes.ToLower(page), []byte("<head>"))
 	if i < 0 {

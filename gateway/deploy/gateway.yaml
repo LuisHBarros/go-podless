@@ -6,7 +6,7 @@ metadata:
   labels:
     app: gateway
 spec:
-  # Uma réplica só: contadores e estado ficam em memória.
+  # A single replica only: counters and state live in memory.
   replicas: 1
   strategy:
     type: Recreate

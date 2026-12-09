@@ -17,7 +17,7 @@ import (
 	metricsclient "k8s.io/metrics/pkg/client/clientset/versioned"
 )
 
-// Formato do /status: o mesmo de gateway-status/status.example.json.
+// /status format: the same as gateway-status/status.example.json.
 
 type StatusResponse struct {
 	GeneratedAt time.Time   `json:"generatedAt"`
@@ -42,7 +42,7 @@ type AppStatus struct {
 	ReadyReplicas         int32       `json:"readyReplicas"`
 	DesiredReplicas       int32       `json:"desiredReplicas"`
 	ActiveRequests        int64       `json:"activeRequests"`
-	RequestsPerSecond     float64     `json:"requestsPerSecond"` // média dos últimos 10 s, 1 casa decimal
+	RequestsPerSecond     float64     `json:"requestsPerSecond"` // average over the last 10 s, 1 decimal place
 	LastRequestAt         *time.Time  `json:"lastRequestAt"`
 	IdleShutdownInSeconds *int        `json:"idleShutdownInSeconds"`
 	Resources             Resources   `json:"resources"`
@@ -78,7 +78,7 @@ func appState(desired, ready int32) string {
 	}
 }
 
-// podLimits soma os limites dos containers do template (o limite de um pod).
+// podLimits sums the limits of the template's containers (the limit of one pod).
 func podLimits(spec corev1.PodSpec) map[string]string {
 	sum := corev1.ResourceList{}
 	for _, c := range spec.Containers {
@@ -136,7 +136,7 @@ func (g *gateway) status(ctx context.Context) StatusResponse {
 		}
 		desired, ready := desiredReplicas(d), d.Status.ReadyReplicas
 		if a.down.Load() {
-			desired = 0 // o gateway já escalou para 0; o watch ainda não trouxe
+			desired = 0 // the gateway already scaled to 0; the watch has not caught up yet
 		}
 		c := a.counters()
 		s := AppStatus{
@@ -203,22 +203,22 @@ func (g *gateway) handleStatus(w http.ResponseWriter, r *http.Request) {
 	_ = enc.Encode(g.status(ctx))
 }
 
-// milli formata CPU como o kubectl top: "180m".
+// milli formats CPU like kubectl top: "180m".
 func milli(q resource.Quantity) string {
 	return resource.NewMilliQuantity(q.MilliValue(), resource.DecimalSI).String()
 }
 
-// mebi formata memória em Mi (arredondado para cima), ex.: "210Mi".
+// mebi formats memory in Mi (rounded up), e.g. "210Mi".
 func mebi(q resource.Quantity) string {
 	const mi = 1 << 20
 	v := q.Value()
 	return resource.NewQuantity((v+mi-1)/mi*mi, resource.BinarySI).String()
 }
 
-// metricsCache consulta o metrics-server (metrics.k8s.io) no máximo uma vez
-// por TTL por namespace. Sem metrics-server, o uso vem null.
+// metricsCache queries metrics-server (metrics.k8s.io) at most once per TTL
+// per namespace. Without metrics-server, usage is null.
 type metricsCache struct {
-	client metricsclient.Interface // nil desliga as métricas
+	client metricsclient.Interface // nil disables metrics
 	ttl    time.Duration
 
 	mu      sync.Mutex
@@ -250,9 +250,9 @@ func (m *metricsCache) podUsage(ctx context.Context, ns string) map[string]Usage
 	if err != nil {
 		if msg := err.Error(); m.lastErr[ns] != msg {
 			m.lastErr[ns] = msg
-			log.Printf("métricas de %s indisponíveis: %v", ns, err)
+			log.Printf("metrics for %s unavailable: %v", ns, err)
 		}
-		// guarda o vazio também, para não martelar a API a cada /status
+		// cache the empty result too, so we do not hammer the API on every /status
 		m.entries[ns] = metricsEntry{at: time.Now(), usage: nil}
 		return nil
 	}

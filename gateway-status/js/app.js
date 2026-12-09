@@ -6,26 +6,26 @@ import { pickSource, staticSource } from './source.js';
 const $ = (id) => document.getElementById(id);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const fmtRps = (r) => (r == null ? '—' : r.toLocaleString('pt-BR', { maximumFractionDigits: 1 }));
+const fmtRps = (r) => (r == null ? '—' : r.toLocaleString('en-US', { maximumFractionDigits: 1 }));
 
 function statusText(a) {
-  if (a.state === 'waking') return `acordando · segurando ${a.activeRequests}`;
-  if (a.state === 'stopped') return 'desligado · 0 réplicas';
-  if (a.state === 'stopping') return `desligando · encerrando ${plural(a.readyReplicas, 'pod', 'pods')}`;
-  const on = a.desiredReplicas > 1 ? `ligado · ${a.readyReplicas}/${a.desiredReplicas} pods` : 'ligado';
-  if (a.activeRequests > 0) return `${on} · ${plural(a.activeRequests, 'req', 'req')}`;
-  return a.idleShutdownInSeconds == null ? on : `${on} · desliga em ${mmss(a.idleShutdownInSeconds)}`;
+  if (a.state === 'waking') return `waking · holding ${a.activeRequests}`;
+  if (a.state === 'stopped') return 'stopped · 0 replicas';
+  if (a.state === 'stopping') return `stopping · terminating ${plural(a.readyReplicas, 'pod', 'pods')}`;
+  const on = a.desiredReplicas > 1 ? `running · ${a.readyReplicas}/${a.desiredReplicas} pods` : 'running';
+  if (a.activeRequests > 0) return `${on} · ${plural(a.activeRequests, 'req', 'reqs')}`;
+  return a.idleShutdownInSeconds == null ? on : `${on} · stops in ${mmss(a.idleShutdownInSeconds)}`;
 }
 function gwCaption(st) {
   const total = st.apps.reduce((n, a) => n + a.activeRequests, 0);
   const held = st.apps.filter((a) => a.state === 'waking').reduce((n, a) => n + a.activeRequests, 0);
-  if (held) return `${held} em espera · ${total} ativas`;
-  return total ? plural(total, 'requisição ativa', 'requisições ativas') : 'sem requisições';
+  if (held) return `${held} waiting · ${total} active`;
+  return total ? plural(total, 'active request', 'active requests') : 'no requests';
 }
 
-/* ---------- cena isométrica ---------- */
-let sig = null; // null = cena ainda não desenhada (zero apps também dá assinatura '')
-let podGeom = new Map(); // "app:i" → geometria do container, para atualizar o nível sem redesenhar
+/* ---------- isometric scene ---------- */
+let sig = null; // null = scene not drawn yet (zero apps also gives signature '')
+let podGeom = new Map(); // "app:i" → container geometry, to update the level without redrawing
 
 function updateLevels(st) {
   const svg = $('scene');
@@ -42,8 +42,8 @@ function updateLevels(st) {
     }
   }
 }
-// Há tráfego se há requisição em andamento agora ou se houve nos últimos 10 s (requestsPerSecond).
-// Só activeRequests não basta: requisições reais duram milissegundos e a busca é a cada 2 s.
+// There is traffic if a request is in flight now or there was one in the last 10 s (requestsPerSecond).
+// activeRequests alone is not enough: real requests last milliseconds and polling runs every 2 s.
 const busy = (a) => a.activeRequests > 0 || (a.requestsPerSecond ?? 0) > 0;
 const packets = (a) => (!busy(a) ? 0 : (a.requestsPerSecond ?? 0) >= 5 ? 2 : 1);
 function link(a, b, state, packets = 0, delay = 0) {
@@ -52,7 +52,7 @@ function link(a, b, state, packets = 0, delay = 0) {
 function drawScene(st) {
   const svg = $('scene');
   const s = st.apps.map((a) => `${a.namespace}/${a.name}:${a.state}:${packets(a)}:${a.readyReplicas}/${a.desiredReplicas}`).join('|');
-  if (s === sig) { // só textos mudaram: atualiza no lugar, sem reiniciar animações
+  if (s === sig) { // only texts changed: update in place, without restarting animations
     svg.querySelector('[data-k="gw"]').textContent = gwCaption(st);
     for (const a of st.apps) { const el = svg.querySelector(`[data-k="st-${CSS.escape(a.name)}"]`); if (el) el.textContent = statusText(a); }
     updateLevels(st);
@@ -60,7 +60,7 @@ function drawScene(st) {
   }
   sig = s;
   resetBounds();
-  // um namespace por placa, na ordem em que aparecem; apps lado a lado dentro de cada placa
+  // one namespace per plate, in order of appearance; apps side by side within each plate
   const g = 5.6, groups = [];
   for (const a of st.apps) { let grp = groups.find((q) => q.ns === a.namespace); if (!grp) groups.push(grp = { ns: a.namespace, apps: [] }); grp.apps.push(a); }
   let cur = 0;
@@ -86,12 +86,12 @@ function drawScene(st) {
     links.push(`<g class="flow" data-app="${esc(a.name)}">${link(gw, svc, hold ? 'hold' : flow ? 'on' : 'idle', n, 0.8)}${link(svc, dep[1], hold ? 'hold' : flow ? 'on' : 'idle', n, 1.2)}</g>`);
   });
 
-  // rótulo do cluster no canto frontal esquerdo
+  // cluster label in the front-left corner
   const ck = P(-1.8, 11.4, 0.1);
   const plates = pieces.filter((p) => p.layer === 'plate').sort((a, b) => a.depth - b.depth);
   const blocks = pieces.filter((p) => p.layer !== 'plate').sort((a, b) => a.depth - b.depth);
   const labels = pieces.flatMap((p) => p.labels);
-  labels.push(`<text class="zone" x="${(ck[0] + 14).toFixed(1)}" y="${(ck[1] - 10).toFixed(1)}">cluster K3s · NodePort ${esc(st.gateway.nodePort)}</text>`);
+  labels.push(`<text class="zone" x="${(ck[0] + 14).toFixed(1)}" y="${(ck[1] - 10).toFixed(1)}">K3s cluster · NodePort ${esc(st.gateway.nodePort)}</text>`);
 
   const body = plates.map((p) => p.svg).join('') + blocks.map((p) => p.svg).join('') + links.join('') + labels.join('');
   const b = getBounds(), pad = 18;
@@ -102,8 +102,8 @@ function drawScene(st) {
   setFocus(focused);
 }
 
-/* Passar o mouse sobre qualquer parte de um app (Service, pods, luz do gateway, etiquetas)
-   destaca o caminho dele e esmaece os outros. */
+/* Hovering any part of an app (Service, pods, gateway light, labels)
+   highlights its path and dims the others. */
 let focused = null;
 function setFocus(name) {
   const svg = $('scene');
@@ -117,13 +117,13 @@ $('scene').addEventListener('pointerover', (e) => {
 });
 $('scene').addEventListener('pointerleave', () => setFocus(null));
 
-/* ---------- etiqueta de hover ----------
-   Cada peça da cena carrega data-tip="tipo:chave". O conteúdo é montado na hora a partir do
-   último /status, então os números acompanham as atualizações sem redesenhar a cena. */
+/* ---------- hover tooltip ----------
+   Every piece of the scene carries data-tip="kind:key". The content is built on the fly from the
+   latest /status, so the numbers follow updates without redrawing the scene. */
 let last = null, tipRef = null, tipAt = [0, 0];
 const dur = (s) => (s >= 3600 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
-const useTxt = (u, lim, fmt) => (u == null ? 'sem métricas' : lim == null ? fmt(u) : `${fmt(u)} de ${fmt(lim)} (${Math.round((u / lim) * 100)}%)`);
-const noDesc = 'Sem descrição. Adicione a annotation kubernetes.io/description no Deployment.';
+const useTxt = (u, lim, fmt) => (u == null ? 'no metrics' : lim == null ? fmt(u) : `${fmt(u)} of ${fmt(lim)} (${Math.round((u / lim) * 100)}%)`);
+const noDesc = 'No description. Add the kubernetes.io/description annotation to the Deployment.';
 
 function tipFor(ref, st) {
   const [kind, ...rest] = ref.split(':'), key = rest.join(':');
@@ -132,45 +132,45 @@ function tipFor(ref, st) {
   const rps = st.apps.reduce((n, a) => n + (a.requestsPerSecond || 0), 0);
   switch (kind) {
     case 'internet': return {
-      kind: 'Clientes', title: 'Internet',
-      desc: 'Quem acessa os apps pelos seus hosts. Cada requisição chega por HTTPS no Caddy.',
-      rows: [['Em andamento', total], ['Req/s', fmtRps(rps)]] };
+      kind: 'Clients', title: 'Internet',
+      desc: 'Whoever reaches the apps through their hosts. Every request arrives at Caddy over HTTPS.',
+      rows: [['In flight', total], ['Req/s', fmtRps(rps)]] };
     case 'caddy': return {
-      kind: 'Proxy de borda', title: 'Caddy',
-      desc: 'Termina o HTTPS e repassa cada requisição para o gateway pelo NodePort do cluster.',
-      rows: [['Destino', `gateway :${st.gateway.nodePort}`]] };
+      kind: 'Edge proxy', title: 'Caddy',
+      desc: 'Terminates HTTPS and forwards every request to the gateway through the cluster NodePort.',
+      rows: [['Target', `gateway :${st.gateway.nodePort}`]] };
     case 'gateway': {
       const on = st.apps.filter((a) => a.state === 'running').length;
       return {
-        kind: 'Gateway scale-to-zero', title: 'gateway',
-        desc: `Escolhe o app pelo Host, acorda o Deployment que está em 0 réplicas e segura a requisição até a porta responder. Desliga apps sem tráfego há ${dur(st.gateway.idleTimeoutSeconds)}.`,
-        rows: [['Apps', `${on} de ${st.apps.length} ligados`], ['Requisições', gwCaption(st)], ['NodePort', st.gateway.nodePort], ['Namespaces', st.gateway.namespaces.join(', ')]] };
+        kind: 'Scale-to-zero gateway', title: 'gateway',
+        desc: `Picks the app by Host, wakes the Deployment when it is at 0 replicas and holds the request until the port answers. Stops apps with no traffic for ${dur(st.gateway.idleTimeoutSeconds)}.`,
+        rows: [['Apps', `${on} of ${st.apps.length} running`], ['Requests', gwCaption(st)], ['NodePort', st.gateway.nodePort], ['Namespaces', st.gateway.namespaces.join(', ')]] };
     }
     case 'ns': {
       const apps = st.apps.filter((a) => a.namespace === key);
-      return { kind: 'Namespace', title: key, desc: 'Namespace observado pelo gateway. Cada app com a label gateway=enabled aparece aqui.',
-        rows: [['Apps', apps.map((a) => a.name).join(', ') || 'nenhum']] };
+      return { kind: 'Namespace', title: key, desc: 'Namespace watched by the gateway. Every app with the gateway=enabled label shows up here.',
+        rows: [['Apps', apps.map((a) => a.name).join(', ') || 'none']] };
     }
     case 'svc': {
       const a = app(key); if (!a) return null;
       const eps = a.state === 'stopped' ? [] : podStates(a), ready = eps.filter((s) => s === 'running').length;
       return { kind: 'Service', title: `svc/${a.name}`, tone: STATE[a.state].tone,
-        desc: 'Endereço estável do app dentro do cluster. Reparte o tráfego entre os pods prontos; cada segmento do anel é um endpoint.',
-        rows: [['Porta', a.port], ['Endpoints prontos', `${ready} de ${eps.length}`], ['Host', a.host]] };
+        desc: 'Stable address of the app inside the cluster. Spreads traffic across the ready pods; each ring segment is one endpoint.',
+        rows: [['Port', a.port], ['Ready endpoints', `${ready} of ${eps.length}`], ['Host', a.host]] };
     }
     case 'app': {
       const a = app(key); if (!a) return null;
-      const rows = [['Estado', statusText(a)], ['Host', a.host], ['Réplicas', `${a.readyReplicas}/${a.desiredReplicas}`], ['Req/s', fmtRps(a.requestsPerSecond)]];
-      if (a.usage) rows.push(['CPU', showCpu(a.usage.cpu)], ['Memória', fmtMem(a.usage.memory)]);
-      if (a.idleShutdownInSeconds != null) rows.push(['Desliga em', mmss(a.idleShutdownInSeconds)]);
+      const rows = [['State', statusText(a)], ['Host', a.host], ['Replicas', `${a.readyReplicas}/${a.desiredReplicas}`], ['Req/s', fmtRps(a.requestsPerSecond)]];
+      if (a.usage) rows.push(['CPU', showCpu(a.usage.cpu)], ['Memory', fmtMem(a.usage.memory)]);
+      if (a.idleShutdownInSeconds != null) rows.push(['Stops in', mmss(a.idleShutdownInSeconds)]);
       return { kind: `Deployment · ${a.namespace}`, title: a.name, tone: STATE[a.state].tone, desc: a.description || noDesc, muted: !a.description, rows };
     }
     case 'pod': {
       const i = rest.pop(), a = app(rest.join(':')); if (!a) return null;
       const s = podStates(a)[i] || 'stopped', pod = s === 'running' ? a.pods.filter((p) => p.ready)[i] : null;
-      const rows = [['Estado', s === 'waking' ? 'iniciando' : STATE[s].text], ['App', a.name]];
-      if (s === 'running') rows.push(['CPU', useTxt(pod?.usage?.cpu, a.limitsQ.cpu, showCpu)], ['Memória', useTxt(pod?.usage?.memory, a.limitsQ.memory, fmtMem)]);
-      return { kind: `Pod · réplica ${Number(i) + 1}`, title: pod?.name || `${a.name} (réplica ${Number(i) + 1})`, tone: STATE[s].tone,
+      const rows = [['State', s === 'waking' ? 'starting' : STATE[s].text], ['App', a.name]];
+      if (s === 'running') rows.push(['CPU', useTxt(pod?.usage?.cpu, a.limitsQ.cpu, showCpu)], ['Memory', useTxt(pod?.usage?.memory, a.limitsQ.memory, fmtMem)]);
+      return { kind: `Pod · replica ${Number(i) + 1}`, title: pod?.name || `${a.name} (replica ${Number(i) + 1})`, tone: STATE[s].tone,
         desc: a.description || noDesc, muted: !a.description, rows };
     }
   }
@@ -201,16 +201,16 @@ $('scene').addEventListener('pointermove', (e) => {
 $('scene').addEventListener('pointerleave', () => { tipRef = null; showTip(); });
 addEventListener('scroll', () => { if (tipRef) { tipRef = null; showTip(); } }, { passive: true });
 
-/* ---------- cartões, resumo e tabela ---------- */
-// Uso somado do app contra o limite × réplicas prontas; a barra fica vermelha acima de 85%.
+/* ---------- cards, summary and table ---------- */
+// The app's total usage against limit × ready replicas; the bar turns red above 85%.
 function useCell(a, k, fmt) {
   const per = a.limitsQ[k], n = a.readyReplicas, cap = per != null && n ? per * n : null, u = a.usage?.[k];
-  const limTxt = per == null ? 'sem limite' : n > 1 ? `${fmt(per)} × ${n}` : fmt(per);
-  if (u == null || !n) return `<td class="use"><span class="muted">—</span><small>limite ${esc(limTxt)}</small></td>`;
+  const limTxt = per == null ? 'no limit' : n > 1 ? `${fmt(per)} × ${n}` : fmt(per);
+  if (u == null || !n) return `<td class="use"><span class="muted">—</span><small>limit ${esc(limTxt)}</small></td>`;
   const pct = cap ? (u / cap) * 100 : null;
   const hotPod = a.pods.some((p) => p.usage?.[k] != null && per && p.usage[k] / per > 0.85);
   return `<td class="use"><span class="uv"><span class="meter${pct > 85 ? ' hot' : ''}"><i style="width:${Math.max(2, Math.min(100, pct ?? 0)).toFixed(1)}%"></i></span><span class="num">${fmt(u)}</span></span>`
-    + `<small>${pct != null ? `${Math.round(pct)}% do limite (${esc(limTxt)})` : esc(limTxt)}${hotPod ? ' · <b class="warn">pod perto do limite</b>' : ''}</small></td>`;
+    + `<small>${pct != null ? `${Math.round(pct)}% of limit (${esc(limTxt)})` : esc(limTxt)}${hotPod ? ' · <b class="warn">pod near its limit</b>' : ''}</small></td>`;
 }
 
 function drawPanels(st, src) {
@@ -223,45 +223,45 @@ function drawPanels(st, src) {
   $('m-on').textContent = `${on.length}/${st.apps.length}`;
   $('m-wake').textContent = wake.length;
   $('m-off').textContent = off.length;
-  $('m-off-who').textContent = stopping.length ? `${stopping.map((a) => a.name).join(', ')} desligando agora` : 'escalados para 0';
+  $('m-off-who').textContent = stopping.length ? `${stopping.map((a) => a.name).join(', ')} stopping now` : 'scaled to 0';
   $('m-req').textContent = fmtRps(rps);
-  $('m-req-sub').textContent = req ? `${plural(req, 'em andamento', 'em andamento')} agora` : 'média dos últimos 10 s';
+  $('m-req-sub').textContent = req ? `${req} in flight now` : 'average over the last 10 s';
   const use = st.apps.reduce((u, a) => ({ cpu: u.cpu + (a.usage?.cpu || 0), memory: u.memory + (a.usage?.memory || 0), any: u.any || !!a.usage }), { cpu: 0, memory: 0, any: false });
   $('m-cpu').textContent = use.any ? showCpu(use.cpu) : '—';
-  $('m-mem').textContent = use.any ? `${fmtMem(use.memory)} de memória` : 'sem métricas';
+  $('m-mem').textContent = use.any ? `${fmtMem(use.memory)} of memory` : 'no metrics';
   $('m-next').textContent = next ? mmss(next.idleShutdownInSeconds) : '—';
-  $('m-next-who').textContent = next ? next.name : 'nenhum app ocioso';
-  $('m-wake-who').textContent = wake.length ? wake.map((a) => a.name).join(', ') : 'nenhum';
+  $('m-next-who').textContent = next ? next.name : 'no idle app';
+  $('m-wake-who').textContent = wake.length ? wake.map((a) => a.name).join(', ') : 'none';
 
-  let sum = `${on.length} de ${plural(st.apps.length, 'app ligado', 'apps ligados')}.`;
-  if (wake.length) sum += ` ${wake.map((a) => a.name).join(', ')} ${wake.length > 1 ? 'estão' : 'está'} acordando.`;
-  if (stopping.length) sum += ` ${stopping.map((a) => a.name).join(', ')} ${stopping.length > 1 ? 'estão' : 'está'} desligando.`;
-  else if (!wake.length && next) sum += ` ${next.name} desliga em ${mmss(next.idleShutdownInSeconds)} se não houver requisições.`;
+  let sum = `${on.length} of ${plural(st.apps.length, 'app', 'apps')} running.`;
+  if (wake.length) sum += ` ${wake.map((a) => a.name).join(', ')} ${wake.length > 1 ? 'are' : 'is'} waking up.`;
+  if (stopping.length) sum += ` ${stopping.map((a) => a.name).join(', ')} ${stopping.length > 1 ? 'are' : 'is'} stopping.`;
+  else if (!wake.length && next) sum += ` ${next.name} stops in ${mmss(next.idleShutdownInSeconds)} if no requests arrive.`;
   $('summary').textContent = sum;
   $('src').textContent = src.label;
-  $('updated').textContent = st.generatedAt ? `Atualizado ${new Date(st.generatedAt).toLocaleTimeString('pt-BR')}` : '';
+  $('updated').textContent = st.generatedAt ? `Updated ${new Date(st.generatedAt).toLocaleTimeString('en-US')}` : '';
 
   const idle = st.gateway.idleTimeoutSeconds;
   $('rows').innerHTML = st.apps.map((a) => {
     const left = a.idleShutdownInSeconds;
-    const bar = a.state !== 'running' ? `<span class="muted">${a.state === 'waking' ? 'acordando' : a.state === 'stopping' ? 'desligando agora' : '—'}</span>`
-      : a.activeRequests > 0 ? '<span class="muted">em uso</span>'
+    const bar = a.state !== 'running' ? `<span class="muted">${a.state === 'waking' ? 'waking' : a.state === 'stopping' ? 'stopping now' : '—'}</span>`
+      : a.activeRequests > 0 ? '<span class="muted">in use</span>'
       : `<span class="meter"><i style="width:${Math.max(2, Math.min(100, (left / idle) * 100)).toFixed(1)}%"></i></span><span class="num">${mmss(left ?? 0)}</span>`;
     return `<tr><td><b>${esc(a.name)}</b><small class="ns">${esc(a.namespace)}</small>${a.description ? `<small class="desc">${esc(a.description)}</small>` : ''}</td><td class="mono">${esc(a.host)}</td><td class="num">${esc(a.port)}</td>`
       + `<td><span class="chip c-${STATE[a.state].tone}">${STATE[a.state].text}</span></td>`
       + `<td class="num">${a.readyReplicas}/${a.desiredReplicas}</td>${useCell(a, 'cpu', showCpu)}${useCell(a, 'memory', fmtMem)}`
-      + `<td class="num">${fmtRps(a.requestsPerSecond)}${a.activeRequests ? `<small class="sub">${a.activeRequests} em andamento</small>` : ''}</td><td><span class="idle">${bar}</span></td></tr>`;
-  }).join('') || '<tr><td colspan="9" class="muted">Nenhum app com a label gateway=enabled foi encontrado.</td></tr>';
+      + `<td class="num">${fmtRps(a.requestsPerSecond)}${a.activeRequests ? `<small class="sub">${a.activeRequests} in flight</small>` : ''}</td><td><span class="idle">${bar}</span></td></tr>`;
+  }).join('') || '<tr><td colspan="9" class="muted">No app with the gateway=enabled label was found.</td></tr>';
 }
 
-/* ---------- controles ---------- */
+/* ---------- controls ---------- */
 let source = pickSource(), paused = false;
 const render = (st) => { $('err').hidden = true; last = st; drawScene(st); drawPanels(st, source); if (tipRef) showTip(); };
-const fail = (e) => { $('err').hidden = false; $('err').textContent = `Não consegui ler o status: ${e.message}`; };
+const fail = (e) => { $('err').hidden = false; $('err').textContent = `Could not read the status: ${e.message}`; };
 function setPaused(p) {
   paused = p;
   document.documentElement.classList.toggle('paused', p);
-  $('pause').textContent = p ? 'Continuar' : 'Pausar';
+  $('pause').textContent = p ? 'Resume' : 'Pause';
   $('pause').setAttribute('aria-pressed', String(p));
   const svg = $('scene');
   p ? (svg.pauseAnimations(), source.pause()) : (svg.unpauseAnimations(), source.resume());
@@ -271,17 +271,17 @@ function use(next) { source.stop(); source = next; sig = ''; setPaused(false); s
 $('replay').addEventListener('click', () => { sig = ''; setPaused(false); source.replay(); });
 $('pause').addEventListener('click', () => setPaused(!paused));
 $('apply').addEventListener('click', () => {
-  try { use(staticSource(JSON.parse($('paste').value))); $('paste-msg').textContent = 'Mostrando o JSON colado.'; }
-  catch (e) { $('paste-msg').textContent = `JSON inválido: ${e.message}`; }
+  try { use(staticSource(JSON.parse($('paste').value))); $('paste-msg').textContent = 'Showing the pasted JSON.'; }
+  catch (e) { $('paste-msg').textContent = `Invalid JSON: ${e.message}`; }
 });
 $('back').addEventListener('click', () => { use(pickSource()); $('paste-msg').textContent = ''; });
 $('copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('example').textContent); $('copy').textContent = 'Copiado'; }
-  catch { $('copy').textContent = 'Não deu para copiar'; }
-  setTimeout(() => { $('copy').textContent = 'Copiar'; }, 1600);
+  try { await navigator.clipboard.writeText($('example').textContent); $('copy').textContent = 'Copied'; }
+  catch { $('copy').textContent = 'Could not copy'; }
+  setTimeout(() => { $('copy').textContent = 'Copy'; }, 1600);
 });
 fetch('status.example.json').then((r) => r.text()).then((t) => { $('example').textContent = t; $('paste').value = t; })
-  .catch(() => { $('example').textContent = 'Veja status.example.json ao lado desta página.'; });
+  .catch(() => { $('example').textContent = 'See status.example.json next to this page.'; });
 
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('still');
 source.start(render, fail);

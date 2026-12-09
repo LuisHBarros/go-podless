@@ -1,11 +1,11 @@
-// Fontes de dados para a tela. Todas entregam o mesmo formato (ver status.example.json)
+// Data sources for the page. All of them deliver the same format (see status.example.json)
 // via onData(status).
 
 import { parseCpu, parseMem } from './units.js';
 
 const usageOf = (u) => (u && (u.cpu != null || u.memory != null) ? { cpu: parseCpu(u.cpu), memory: parseMem(u.memory) } : null);
 
-/** Deriva o estado quando o gateway não manda "state". */
+/** Derives the state when the gateway does not send "state". */
 export function normalize(raw) {
   const g0 = raw?.gateway || {};
   const nsList = Array.isArray(g0.namespaces) && g0.namespaces.length ? g0.namespaces.map(String) : [String(g0.namespace ?? 'default')];
@@ -26,11 +26,11 @@ export function normalize(raw) {
       usage: usageOf(a.usage),
     };
   }).map((a) => {
-    // sem total do app, soma os pods; sem pods, nada a mostrar
+    // no app total: sum the pods; no pods: nothing to show
     if (!a.usage && a.pods.some((p) => p.usage)) a.usage = a.pods.reduce((s, p) => ({ cpu: s.cpu + (p.usage?.cpu || 0), memory: s.memory + (p.usage?.memory || 0) }), { cpu: 0, memory: 0 });
     return a;
   });
-  // agrupa por namespace, na ordem de gateway.namespaces (sort estável mantém a ordem dentro de cada um)
+  // group by namespace, in gateway.namespaces order (stable sort keeps the order within each one)
   const rank = (ns) => { const i = nsList.indexOf(ns); return i < 0 ? nsList.length : i; };
   apps.sort((p, q) => rank(p.namespace) - rank(q.namespace));
   const g = raw?.gateway || {};
@@ -44,7 +44,7 @@ export function normalize(raw) {
   };
 }
 
-/** Busca o /status real a cada intervalMs. */
+/** Fetches the real /status every intervalMs. */
 export function httpSource(url, { intervalMs = 2000 } = {}) {
   let timer = null, onData = () => {}, onError = () => {};
   const tick = async () => {
@@ -55,7 +55,7 @@ export function httpSource(url, { intervalMs = 2000 } = {}) {
     } catch (e) { onError(e); }
   };
   return {
-    kind: 'live', label: `Ao vivo · ${url}`,
+    kind: 'live', label: `Live · ${url}`,
     start(cb, errCb) { onData = cb; if (errCb) onError = errCb; tick(); timer = setInterval(tick, intervalMs); },
     pause() { clearInterval(timer); timer = null; },
     resume() { if (!timer) { tick(); timer = setInterval(tick, intervalMs); } },
@@ -64,23 +64,23 @@ export function httpSource(url, { intervalMs = 2000 } = {}) {
   };
 }
 
-/** Um JSON fixo (colado pela pessoa, ou um arquivo). */
+/** A fixed JSON (pasted by the user, or a file). */
 export function staticSource(raw) {
   let onData = () => {};
   return {
-    kind: 'static', label: 'JSON colado',
+    kind: 'static', label: 'Pasted JSON',
     start(cb) { onData = cb; onData(normalize(raw)); },
     pause() {}, resume() {}, replay() { onData(normalize(raw)); }, stop() {},
   };
 }
 
 /**
- * Escolhe a URL do status: ?status=... na URL, ou <meta name="status-url" content="...">.
- * Sem nenhum dos dois, usa /status na mesma origem.
+ * Picks the status URL: ?status=... in the URL, or <meta name="status-url" content="...">.
+ * With neither, uses /status on the same origin.
  */
 export function pickSource() {
   let url = null;
-  try { url = new URLSearchParams(location.search).get('status'); } catch { /* sem URL */ }
+  try { url = new URLSearchParams(location.search).get('status'); } catch { /* no URL */ }
   url = url || document.querySelector('meta[name="status-url"]')?.content || '';
   return httpSource(url || '/status');
 }

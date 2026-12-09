@@ -7,19 +7,19 @@ import (
 	"time"
 )
 
-// config vem de variáveis de ambiente, todas opcionais.
+// config comes from environment variables, all optional.
 type config struct {
-	Namespaces        []string      // GATEWAY_NAMESPACES (lista separada por vírgula)
-	Addr              string        // GATEWAY_ADDR: tráfego dos apps
+	Namespaces        []string      // GATEWAY_NAMESPACES (comma-separated list)
+	Addr              string        // GATEWAY_ADDR: app traffic
 	AdminAddr         string        // GATEWAY_ADMIN_ADDR: /status, /ui/, /healthz
-	NodePort          int           // GATEWAY_NODE_PORT: só informativo, aparece no /status
-	IdleTimeout       time.Duration // GATEWAY_IDLE_TIMEOUT: tempo sem requisições até escalar para 0
-	WakeTimeout       time.Duration // GATEWAY_WAKE_TIMEOUT: quanto uma requisição espera o pod subir
-	ReapInterval      time.Duration // GATEWAY_REAP_INTERVAL: de quanto em quanto tempo procura apps ociosos
-	DiscoveryInterval time.Duration // GATEWAY_DISCOVERY_INTERVAL: resync do cache (as mudanças chegam na hora pelo watch)
-	MetricsTTL        time.Duration // GATEWAY_METRICS_TTL: cache das métricas do metrics-server
-	UIDir             string        // GATEWAY_UI_DIR: pasta do painel; vazio desliga o /ui/
-	CORSOrigin        string        // GATEWAY_CORS_ORIGIN: Access-Control-Allow-Origin do /status
+	NodePort          int           // GATEWAY_NODE_PORT: informational only, shown in /status
+	IdleTimeout       time.Duration // GATEWAY_IDLE_TIMEOUT: time without requests before scaling to 0
+	WakeTimeout       time.Duration // GATEWAY_WAKE_TIMEOUT: how long a request waits for the pod to come up
+	ReapInterval      time.Duration // GATEWAY_REAP_INTERVAL: how often to look for idle apps
+	DiscoveryInterval time.Duration // GATEWAY_DISCOVERY_INTERVAL: cache resync (changes arrive immediately via watch)
+	MetricsTTL        time.Duration // GATEWAY_METRICS_TTL: cache for metrics-server data
+	UIDir             string        // GATEWAY_UI_DIR: dashboard folder; empty disables /ui/
+	CORSOrigin        string        // GATEWAY_CORS_ORIGIN: Access-Control-Allow-Origin for /status
 }
 
 func defaultConfig() config {
@@ -37,14 +37,14 @@ func defaultConfig() config {
 	}
 }
 
-// loadConfig recebe os.LookupEnv (ou um substituto nos testes).
+// loadConfig takes os.LookupEnv (or a stand-in in tests).
 func loadConfig(lookupEnv func(string) (string, bool)) (config, error) {
 	getenv := func(k string) string { v, _ := lookupEnv(k); return v }
 	c := defaultConfig()
 	if v := getenv("GATEWAY_NAMESPACES"); v != "" {
 		c.Namespaces = splitList(v)
 		if len(c.Namespaces) == 0 {
-			return c, fmt.Errorf("GATEWAY_NAMESPACES vazio")
+			return c, fmt.Errorf("GATEWAY_NAMESPACES is empty")
 		}
 	}
 	str := func(key string, dst *string) {
@@ -81,7 +81,7 @@ func loadConfig(lookupEnv func(string) (string, bool)) (config, error) {
 		}
 		d, err := time.ParseDuration(v)
 		if err != nil || d <= 0 {
-			return c, fmt.Errorf("%s=%q: use uma duração positiva, como 10m ou 30s", key, v)
+			return c, fmt.Errorf("%s=%q: use a positive duration, such as 10m or 30s", key, v)
 		}
 		*dst = d
 	}

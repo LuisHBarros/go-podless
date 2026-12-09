@@ -23,42 +23,42 @@ import (
 const (
 	annotationHost = "gateway/host"
 	annotationPort = "gateway/port"
-	// annotationReplicas (opcional): quantas réplicas o app ganha ao acordar. Padrão 1.
+	// annotationReplicas (optional): how many replicas the app gets on wake-up. Default 1.
 	annotationReplicas = "gateway/replicas"
 	maxWakeReplicas    = 10
-	// annotationDescription (opcional): texto livre sobre o app, mostrado no painel.
+	// annotationDescription (optional): free text about the app, shown on the dashboard.
 	annotationDescription = "kubernetes.io/description"
 )
 
-// app é um Deployment publicado pelo gateway.
+// app is a Deployment published by the gateway.
 type app struct {
 	name, namespace, host string
 	port                  int
-	target                string // host:porta do Service
+	target                string // host:port of the Service
 	selector              labels.Selector
 	selectorKey           string
 	proxy                 *httputil.ReverseProxy
 
 	mu          sync.Mutex
-	active      int64                      // requisições em andamento
-	last        time.Time                  // referência do tempo ocioso: fim da última requisição (ou início do gateway)
-	lastRequest time.Time                  // zero se nenhuma requisição desde que o gateway subiu
-	done        [rateWindow + 1]rateBucket // requisições terminadas por segundo, para requestsPerSecond
+	active      int64                      // requests in flight
+	last        time.Time                  // idle-time reference: end of the last request (or gateway start)
+	lastRequest time.Time                  // zero if no request since the gateway started
+	done        [rateWindow + 1]rateBucket // finished requests per second, for requestsPerSecond
 
-	// scaling serializa as decisões de escala do app: quem acorda e o reaper
-	// nunca decidem ao mesmo tempo.
+	// scaling serializes the app's scaling decisions: the waker and the reaper
+	// never decide at the same time.
 	scaling sync.Mutex
-	// down fica true depois que o gateway escalou o app para 0, até o cache
-	// mostrar spec.replicas=0 ou o app ser acordado. Cobre o atraso do watch.
+	// down is true after the gateway scaled the app to 0, until the cache shows
+	// spec.replicas=0 or the app is woken up. Covers the watch delay.
 	down atomic.Bool
 }
 
-// rateWindow é a janela, em segundos inteiros já fechados, de requestsPerSecond.
+// rateWindow is the requestsPerSecond window, in whole, already-closed seconds.
 const rateWindow = 10
 
 type rateBucket struct {
-	sec int64 // segundo Unix deste balde
-	n   int64 // requisições terminadas nele
+	sec int64 // Unix second of this bucket
+	n   int64 // requests finished in it
 }
 
 func (a *app) key() string { return a.namespace + "/" + a.name }
@@ -79,7 +79,7 @@ func (a *app) end() {
 	a.countDone(a.last)
 }
 
-// countDone soma uma requisição terminada no balde do segundo de t. Chamar com a.mu travado.
+// countDone adds a finished request to the bucket for t's second. Call with a.mu held.
 func (a *app) countDone(t time.Time) {
 	sec := t.Unix()
 	b := &a.done[sec%int64(len(a.done))]
@@ -89,8 +89,8 @@ func (a *app) countDone(t time.Time) {
 	b.n++
 }
 
-// rate é a média de requisições terminadas por segundo nos rateWindow segundos
-// fechados antes de now. O segundo corrente fica de fora: ainda está incompleto.
+// rate is the average of finished requests per second over the rateWindow
+// closed seconds before now. The current second is left out: it is incomplete.
 func (a *app) rate(now time.Time) float64 {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -122,14 +122,14 @@ type gateway struct {
 	cache   *clusterCache
 	metrics *metricsCache
 
-	// resolve dá o endereço do Service do app. Nos testes aponta para um servidor local.
+	// resolve returns the address of the app's Service. In tests it points to a local server.
 	resolve   func(namespace, name string, port int) string
 	transport http.RoundTripper
 	pollEvery time.Duration
 
 	mu     sync.RWMutex
-	apps   map[string]*app   // por host
-	warned map[string]string // Deployment → último aviso, para não repetir no log
+	apps   map[string]*app   // by host
+	warned map[string]string // Deployment → last warning, to avoid repeating it in the log
 }
 
 func newGateway(cfg config, k8s kubernetes.Interface, cc *clusterCache, mc *metricsCache) *gateway {
@@ -170,7 +170,7 @@ func (g *gateway) newApp(d *appsv1.Deployment, host string, port int, sel labels
 	p.Transport = g.transport
 	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		if errors.Is(err, context.Canceled) {
-			return // o cliente desistiu
+			return // the client gave up
 		}
 		log.Printf("%s: proxy: %v", a.key(), err)
 		w.WriteHeader(http.StatusBadGateway)
@@ -179,8 +179,8 @@ func (g *gateway) newApp(d *appsv1.Deployment, host string, port int, sel labels
 	return a
 }
 
-// rebuild refaz a tabela de rotas a partir do cache. Apps que não mudaram
-// mantêm os contadores.
+// rebuild recomputes the routing table from the cache. Apps that did not
+// change keep their counters.
 func (g *gateway) rebuild() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -196,18 +196,18 @@ func (g *gateway) rebuild() {
 		port, err := strconv.Atoi(portStr)
 		switch {
 		case host == "" || portStr == "":
-			g.warn(key, "sem as annotations gateway/host e gateway/port; ignorado")
+			g.warn(key, "missing gateway/host and gateway/port annotations; ignored")
 			continue
 		case err != nil || port < 1 || port > 65535:
-			g.warn(key, "gateway/port inválida ("+portStr+"); ignorado")
+			g.warn(key, "invalid gateway/port ("+portStr+"); ignored")
 			continue
 		case owner[host] != "":
-			g.warn(key, "host "+host+" já é de "+owner[host]+"; ignorado")
+			g.warn(key, "host "+host+" already belongs to "+owner[host]+"; ignored")
 			continue
 		}
 		sel, err := metav1.LabelSelectorAsSelector(d.Spec.Selector)
 		if err != nil {
-			g.warn(key, "seletor inválido: "+err.Error())
+			g.warn(key, "invalid selector: "+err.Error())
 			continue
 		}
 		g.warn(key, "")
@@ -217,12 +217,12 @@ func (g *gateway) rebuild() {
 			continue
 		}
 		apps[host] = g.newApp(d, host, port, sel)
-		log.Printf("%s: publicado em %s → %s", key, host, apps[host].target)
+		log.Printf("%s: published at %s → %s", key, host, apps[host].target)
 	}
 	for host, old := range g.apps {
 		if apps[host] != old {
 			if cur, ok := apps[host]; !ok || cur.key() != old.key() {
-				log.Printf("%s: rota %s removida", old.key(), host)
+				log.Printf("%s: route %s removed", old.key(), host)
 			}
 		}
 	}
@@ -234,7 +234,7 @@ func (g *gateway) rebuild() {
 	g.apps = apps
 }
 
-// warn loga só quando o aviso do Deployment muda. msg vazio limpa o aviso.
+// warn logs only when the Deployment's warning changes. An empty msg clears it.
 func (g *gateway) warn(key, msg string) {
 	if g.warned[key] == msg {
 		return
@@ -286,23 +286,23 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	cancel()
 	if err != nil {
 		if r.Context().Err() == nil {
-			log.Printf("%s: não acordou: %v", a.key(), err)
+			log.Printf("%s: did not wake up: %v", a.key(), err)
 		}
 		w.Header().Set("Retry-After", "5")
-		http.Error(w, "serviço indisponível", http.StatusServiceUnavailable)
+		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	a.proxy.ServeHTTP(w, r)
 }
 
-// cachedReady diz, pelo cache, se o app tem réplica pedida e pronta.
+// cachedReady reports, from the cache, whether the app has a requested and ready replica.
 func (g *gateway) cachedReady(a *app) bool {
 	d := g.cache.deployment(a.namespace, a.name)
 	return d != nil && desiredReplicas(d) >= 1 && d.Status.ReadyReplicas >= 1
 }
 
-// wake garante que o app tem réplica pronta. No caminho comum (app ligado)
-// só consulta o cache; a API só é chamada quando é preciso escalar.
+// wake makes sure the app has a ready replica. On the common path (app running)
+// it only reads the cache; the API is called only when scaling is needed.
 func (g *gateway) wake(ctx context.Context, a *app) error {
 	a.scaling.Lock()
 	if !a.down.Load() && g.cachedReady(a) {
@@ -317,7 +317,7 @@ func (g *gateway) wake(ctx context.Context, a *app) error {
 	return g.waitReady(ctx, a)
 }
 
-// waitReady espera o cache mostrar réplica pronta e a porta do Service aceitar conexão.
+// waitReady waits for the cache to show a ready replica and the Service port to accept connections.
 func (g *gateway) waitReady(ctx context.Context, a *app) error {
 	dialer := net.Dialer{Timeout: time.Second}
 	t := time.NewTicker(g.pollEvery)
@@ -337,8 +337,8 @@ func (g *gateway) waitReady(ctx context.Context, a *app) error {
 	}
 }
 
-// wakeReplicas lê gateway/replicas: inteiro de 1 a maxWakeReplicas. Ausente ou
-// inválida vale 1, para um erro de digitação não deixar o app sem acordar.
+// wakeReplicas reads gateway/replicas: an integer from 1 to maxWakeReplicas.
+// Missing or invalid means 1, so a typo never keeps the app from waking up.
 func wakeReplicas(d *appsv1.Deployment) int32 {
 	if d == nil {
 		return 1
@@ -350,9 +350,9 @@ func wakeReplicas(d *appsv1.Deployment) int32 {
 	return int32(min(n, maxWakeReplicas))
 }
 
-// scaleUp acorda o Deployment com gateway/replicas réplicas (padrão 1). Só mexe
-// em app com 0 réplicas: não reduz nem aumenta quem já está ligado.
-// Chamar com a.scaling travado.
+// scaleUp wakes the Deployment with gateway/replicas replicas (default 1). It
+// only touches apps at 0 replicas: it never scales a running app up or down.
+// Call with a.scaling held.
 func (g *gateway) scaleUp(ctx context.Context, a *app) error {
 	api := g.k8s.AppsV1().Deployments(a.namespace)
 	s, err := api.GetScale(ctx, a.name, metav1.GetOptions{})
@@ -364,13 +364,13 @@ func (g *gateway) scaleUp(ctx context.Context, a *app) error {
 		if _, err := api.UpdateScale(ctx, a.name, s, metav1.UpdateOptions{}); err != nil {
 			return err
 		}
-		log.Printf("%s: escalado para %d", a.key(), s.Spec.Replicas)
+		log.Printf("%s: scaled to %d", a.key(), s.Spec.Replicas)
 	}
 	a.down.Store(false)
 	return nil
 }
 
-// scaleDown leva o Deployment a 0. Chamar com a.scaling travado.
+// scaleDown takes the Deployment to 0. Call with a.scaling held.
 func (g *gateway) scaleDown(ctx context.Context, a *app) error {
 	api := g.k8s.AppsV1().Deployments(a.namespace)
 	s, err := api.GetScale(ctx, a.name, metav1.GetOptions{})
@@ -382,13 +382,13 @@ func (g *gateway) scaleDown(ctx context.Context, a *app) error {
 		if _, err := api.UpdateScale(ctx, a.name, s, metav1.UpdateOptions{}); err != nil {
 			return err
 		}
-		log.Printf("%s: ocioso, escalado para 0", a.key())
+		log.Printf("%s: idle, scaled to 0", a.key())
 	}
 	a.down.Store(true)
 	return nil
 }
 
-// reapOnce desliga os apps ociosos. Só chama a API para quem o cache mostra ligado.
+// reapOnce shuts down idle apps. It only calls the API for apps the cache shows running.
 func (g *gateway) reapOnce(ctx context.Context) {
 	for _, a := range g.snapshot() {
 		a.scaling.Lock()
@@ -399,13 +399,13 @@ func (g *gateway) reapOnce(ctx context.Context) {
 		}
 		desired := desiredReplicas(d)
 		if desired == 0 {
-			a.down.Store(false) // o cache já alcançou a escala para 0
+			a.down.Store(false) // the cache has caught up with the scale to 0
 		}
 		c := a.counters()
 		if !a.down.Load() && desired > 0 && c.active == 0 && time.Since(c.last) >= g.cfg.IdleTimeout {
 			cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			if err := g.scaleDown(cctx, a); err != nil {
-				log.Printf("%s: escala para 0: %v", a.key(), err)
+				log.Printf("%s: scale to 0: %v", a.key(), err)
 			}
 			cancel()
 		}

@@ -1,4 +1,4 @@
-# App de exemplo publicado pelo gateway. O Service tem o mesmo nome do Deployment.
+# Example app published by the gateway. The Service has the same name as the Deployment.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -9,8 +9,8 @@ metadata:
   annotations:
     gateway/host: books.site.com
     gateway/port: "8000"
-    gateway/replicas: "3"   # opcional: réplicas ao acordar (padrão 1, máx. 10)
-    kubernetes.io/description: "Catálogo de livros (FastAPI)"   # opcional: aparece no painel
+    gateway/replicas: "3"   # optional: replicas on wake-up (default 1, max 10)
+    kubernetes.io/description: "Book catalog (FastAPI)"   # optional: shown on the dashboard
 spec:
   replicas: 0
   selector:

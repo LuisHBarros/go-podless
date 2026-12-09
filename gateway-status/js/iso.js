@@ -1,9 +1,9 @@
-// Primitivas isométricas em SVG. Sem dependências.
-// Coordenadas do mundo: x desce para a direita, y desce para a esquerda, z sobe.
-// Tudo devolve strings SVG; a cena decide a ordem de desenho.
+// Isometric SVG primitives. No dependencies.
+// World coordinates: x goes down-right, y goes down-left, z goes up.
+// Everything returns SVG strings; the scene decides the drawing order.
 
 const C = Math.cos(Math.PI / 6);
-export const S = 30; // pixels por unidade do mundo
+export const S = 30; // pixels per world unit
 
 let bb = null;
 export function resetBounds() { bb = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }; }
@@ -16,7 +16,7 @@ function grow(x0, y0, x1 = x0, y1 = y0) {
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/** Projeta um ponto do mundo na tela. */
+/** Projects a world point onto the screen. */
 export function P(x, y, z = 0) {
   const sx = (x - y) * C * S, sy = (x + y) * 0.5 * S - z * S;
   grow(sx, sy);
@@ -24,12 +24,12 @@ export function P(x, y, z = 0) {
 }
 const pts = (a) => a.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
 
-/** Sombra chapada no chão, deslocada para longe da luz (que vem do fundo). */
+/** Flat shadow on the ground, offset away from the light (which comes from the back). */
 export function shadow({ x, y, w, d, off = 0.35 }) {
   return `<polygon class="shadow" points="${pts([P(x + off, y + off), P(x + w + off, y + off), P(x + w + off, y + d + off), P(x + off, y + d + off)])}"/>`;
 }
 
-/** Caixa com topo e duas faces visíveis. tone escolhe as cores no CSS (.t-*). */
+/** Box with a top and two visible faces. tone picks the colors in CSS (.t-*). */
 export function box({ x, y, z = 0, w = 1, d = 1, h = 1, tone = 'neutral', cls = '' }) {
   const top = [P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)];
   const right = [P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x + w, y, z + h)];
@@ -38,8 +38,8 @@ export function box({ x, y, z = 0, w = 1, d = 1, h = 1, tone = 'neutral', cls = 
 }
 
 /**
- * Polígonos da parte VAZIA de um container cheio até a fração f (0..1):
- * faces laterais acima do nível e o teto (que só fica cheio com f >= 1).
+ * Polygons for the EMPTY part of a container filled up to fraction f (0..1):
+ * side faces above the level, and the roof (which is only full when f >= 1).
  */
 export function levelPolys({ x, y, z = 0, w, d, h }, f) {
   const k = Math.max(0, Math.min(1, f)), zl = z + h * k;
@@ -52,9 +52,9 @@ export function levelPolys({ x, y, z = 0, w, d, h }, f) {
 }
 
 /**
- * Container de carga: caixa comprida no eixo x, com nervuras na lateral,
- * portas com travas na ponta e um friso no teto. Usado para representar pods.
- * level (0..1 ou null) desenha o nível de enchimento; key e tip permitem atualizar depois.
+ * Shipping container: a box elongated along x, with ribs on the side,
+ * locking doors at the end and a trim on the roof. Used to represent pods.
+ * level (0..1 or null) draws the fill level; key and tip allow later updates.
  */
 export function container({ x, y, z = 0, w = 1.6, d = 0.8, h = 0.8, tone = 'neutral', cls = '', level = null, key = '', tip = '' }) {
   const line = (a, b, c = 'rib') => `<line class="${c}" x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}"/>`;
@@ -77,8 +77,8 @@ export function container({ x, y, z = 0, w = 1.6, d = 0.8, h = 0.8, tone = 'neut
 }
 
 /**
- * Desenha um ícone (paths num quadro de 24×24) deitado no teto de uma caixa,
- * na mesma perspectiva isométrica. size em unidades do mundo; o traço não escala.
+ * Draws an icon (paths in a 24×24 frame) lying on the roof of a box,
+ * in the same isometric perspective. size is in world units; the stroke does not scale.
  */
 export function topIcon({ x, y, z = 0, w, d, h }, paths, { size = 1.2, cls = 'icon' } = {}) {
   const k = size / 24, o = P(x + (w - size) / 2, y + (d - size) / 2, z + h);
@@ -88,7 +88,7 @@ export function topIcon({ x, y, z = 0, w, d, h }, paths, { size = 1.2, cls = 'ic
   return `<g class="${cls}" transform="matrix(${m})">${paths}</g>`;
 }
 
-/** Caminho fechado que arredonda os cantos de um polígono (pontos da tela) com raio r em px. */
+/** Closed path that rounds the corners of a polygon (screen points) with radius r in px. */
 function roundedPath(pp, r) {
   const n = pp.length, seg = [];
   for (let i = 0; i < n; i++) {
@@ -102,8 +102,8 @@ function roundedPath(pp, r) {
 
 let clipN = 0;
 /**
- * Caixa de cantos arredondados: silhueta hexagonal macia, faces recortadas por ela,
- * brilho no teto e arestas internas suaves. Para blocos de destaque (o gateway).
+ * Rounded-corner box: soft hexagonal silhouette, faces clipped to it,
+ * gloss on the roof and soft inner edges. For highlight blocks (the gateway).
  */
 export function roundBox({ x, y, z = 0, w = 2, d = 2, h = 1.4, tone = 'neutral', cls = '', r = 14 }) {
   const T = P(x, y, z + h), R = P(x + w, y, z + h), Rb = P(x + w, y, z), F = P(x + w, y + d, z), Lb = P(x, y + d, z), L = P(x, y + d, z + h), C = P(x + w, y + d, z + h);
@@ -115,25 +115,25 @@ export function roundBox({ x, y, z = 0, w = 2, d = 2, h = 1.4, tone = 'neutral',
     + `<path class="outline" d="${sil}"/></g>`;
 }
 
-/** Ícone reto (de frente para quem olha), centrado num ponto da tela; size em px. */
+/** Flat icon (facing the viewer), centered on a screen point; size in px. */
 export function flatIcon(paths, [sx, sy], { size = 26, cls = 'icon' } = {}) {
   const k = size / 24;
   return `<g class="${cls}" transform="translate(${(sx - size / 2).toFixed(1)},${(sy - size / 2).toFixed(1)}) scale(${k.toFixed(3)})">${paths}</g>`;
 }
 
-/** Placa fina no chão: namespaces, deployments, zonas. */
+/** Thin plate on the ground: namespaces, deployments, zones. */
 export function plate({ x, y, w, d, tone = 'plate', cls = '' }) {
   return box({ x, y, z: 0, w, d, h: 0.12, tone, cls });
 }
 
-/** Texto solto, centrado num ponto da tela. */
+/** Free text, centered on a screen point. */
 export function label(str, [sx, sy], cls = 'lbl', key = '') {
   return `<text class="${cls}" x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" text-anchor="middle" dominant-baseline="central"${key ? ` data-k="${esc(key)}"` : ''}>${esc(str)}</text>`;
 }
 
 /**
- * Etiqueta em pílula. align: middle | start | end. reserve: largura mínima em caracteres,
- * para que textos que mudam (contagens) não precisem redesenhar a cena.
+ * Pill-shaped label. align: middle | start | end. reserve: minimum width in characters,
+ * so changing texts (counts) do not require redrawing the scene.
  */
 export function pill(str, [sx, sy], { tone = 'plain', align = 'middle', key = '', dot = false, reserve = 0 } = {}) {
   const chars = Math.max(String(str).length, reserve);
@@ -149,8 +149,8 @@ export function pill(str, [sx, sy], { tone = 'plain', align = 'middle', key = ''
 }
 
 /**
- * Seta entre dois pontos da tela, aparada nas pontas (trim em px) para parar na borda dos blocos.
- * state: idle | on | hold. on anima o tracejado e manda pacotes; hold é tracejado parado (esperando).
+ * Arrow between two screen points, trimmed at the ends (trim in px) to stop at the block edges.
+ * state: idle | on | hold. on animates the dashes and sends packets; hold is a still dashed line (waiting).
  */
 export function arrow(a, b, { state = 'idle', trim = [30, 30], packets = 0, delay = 0 } = {}) {
   const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
@@ -164,7 +164,7 @@ export function arrow(a, b, { state = 'idle', trim = [30, 30], packets = 0, dela
   return out;
 }
 
-/** Definições compartilhadas (pontas de seta). Inclua uma vez por <svg>. */
+/** Shared definitions (arrowheads). Include once per <svg>. */
 export function defs() {
   const m = (id) => `<marker id="ah-${id}" class="ah ${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9 z"/></marker>`;
   const sph = '<radialGradient id="sph" cx=".35" cy=".3" r=".8"><stop class="sph0" offset="0"/><stop class="sph1" offset=".6"/><stop class="sph2" offset="1"/></radialGradient>';

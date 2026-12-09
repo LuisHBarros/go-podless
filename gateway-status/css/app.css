@@ -1,9 +1,9 @@
-/* VOICE   trabalho: painel de operação, denso e calmo, para quem cuida do cluster
-   IDEA    maquete isométrica do cluster sobre papel quadriculado, como um diagrama de rede impresso
-   PICTURE cena isométrica: Internet → Caddy → gateway → namespace com Service e Deployment de cada app
-   COLOUR  alumínio #e9eaec, tinta #111, azul #2f6fe4 = ligado, laranja #ff4f00 = acordando; noite #141517
-   TYPE    Geist (texto e números) + Geist Mono (hosts, portas, etiquetas da cena)
-   LAYOUT  título e controles no topo, cartões numa faixa, cena larga, tabela; no celular empilha e a cena rola de lado */
+/* VOICE   work: an operations dashboard, dense and calm, for whoever looks after the cluster
+   IDEA    isometric model of the cluster on graph paper, like a printed network diagram
+   PICTURE isometric scene: Internet → Caddy → gateway → namespace with each app's Service and Deployment
+   COLOUR  aluminium #e9eaec, ink #111, blue #2f6fe4 = running, orange #ff4f00 = waking; night #141517
+   TYPE    Geist (text and numbers) + Geist Mono (hosts, ports, scene labels)
+   LAYOUT  title and controls on top, cards in a strip, wide scene, table; on mobile it stacks and the scene scrolls sideways */
 :root{color-scheme:light dark;
   --bg:light-dark(#e9eaec,#141517);--card:light-dark(#ffffff,#1d1f22);--ink:light-dark(#111214,#eceef1);--mute:light-dark(#5d636c,#9aa1ab);
   --line:light-dark(#c9ccd1,#33363b);--edge:light-dark(#1a1b1e,#0a0b0c);--grid:light-dark(rgba(17,18,20,.06),rgba(255,255,255,.05));
@@ -48,7 +48,7 @@ button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px so
 .legend .l-pkt{border-radius:50%;background:var(--run-t)}.legend .l-hold{width:22px;height:0;border:0;border-top:2px dashed var(--wake);border-radius:0;vertical-align:3px}
 #err{margin:10px 0 0;padding:10px 14px;border-radius:10px;background:var(--wake-soft);color:var(--ink);border:1px solid var(--wake)}
 
-/* cena SVG */
+/* SVG scene */
 svg text{font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;fill:var(--ink)}
 .box polygon{stroke:var(--edge);stroke-width:1.4;stroke-linejoin:round}
 .ctr .rib,.ctr .lock{stroke:rgba(0,0,0,.32);stroke-width:1;fill:none}
@@ -140,7 +140,7 @@ svg text{font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;fill:var
 .still .pkt{display:none}
 @media (prefers-reduced-motion:reduce){.link.on,.pulse,.fade{animation:none}.pkt{display:none}}
 
-/* hover na cena: os blocos sobem um pouco (a sombra fica no chão) e ganham brilho */
+/* scene hover: blocks lift a little (the shadow stays on the ground) and brighten */
 .internet>:not(.shadow),.caddy>:not(.shadow),.gateway>:not(.shadow),.service>:not(.shadow),.ctr,.pill,.led{
   transition:translate .18s ease-out,filter .18s ease-out}
 .internet:hover>:not(.shadow),.caddy:hover>:not(.shadow),.gateway:hover>:not(.shadow){translate:0 -5px}
@@ -154,7 +154,7 @@ svg text{font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;fill:var
 .t-ns:hover polygon{fill:light-dark(rgba(47,111,228,.12),rgba(47,111,228,.16));stroke-width:1.8}
 .internet,.caddy,.gateway,.service,.ctr,.led{cursor:default}
 
-/* foco num app: o caminho dele fica em destaque, o resto esmaece */
+/* app focus: its path is highlighted, the rest fades */
 #scene [data-app]{transition:opacity .2s ease-out}
 #scene.focus [data-app]:not(.hl){opacity:.25}
 #scene.focus .flow.hl .link{stroke-width:3}
@@ -162,7 +162,7 @@ svg text{font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;fill:var
 #scene.focus .service.hl .svc-top,#scene.focus .pods.hl .box polygon:not(.empty){stroke:var(--run)}
 @media (prefers-reduced-motion:reduce){#scene *{transition:none!important}.ctr:hover,.internet:hover>*,.caddy:hover>*,.gateway:hover>*,.service:hover>*{translate:none}}
 
-/* tabela */
+/* table */
 section{margin-top:32px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 16px}
 table{width:100%;border-collapse:collapse;font-size:15px}
@@ -199,7 +199,7 @@ textarea{width:100%;min-height:200px;font:14px/1.5 "Geist Mono",ui-monospace,mon
 .fields td:first-child{white-space:nowrap}
 @media(max-width:600px){.stack td.use{flex-wrap:wrap}.stack td.use small{flex-basis:100%;white-space:normal}table{font-size:14px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute)}.stack td:empty{display:none}.idle{justify-content:flex-end}}
 
-/* etiqueta de hover da cena */
+/* scene hover tooltip */
 .tip{position:fixed;left:0;top:0;z-index:20;pointer-events:none;width:max-content;max-width:min(340px,calc(100vw - 16px));
   background:light-dark(rgba(255,255,255,.55),rgba(29,31,34,.55));color:var(--ink);
   -webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);
