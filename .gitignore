@@ -12,3 +12,5 @@
 
 # Env
 .env
+.claude
+claude.md
