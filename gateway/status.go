@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -35,6 +36,7 @@ type AppStatus struct {
 	Name                  string      `json:"name"`
 	Namespace             string      `json:"namespace"`
 	Host                  string      `json:"host"`
+	Description           string      `json:"description,omitempty"` // annotation kubernetes.io/description
 	Port                  int         `json:"port"`
 	State                 string      `json:"state"` // running | waking | stopping | stopped
 	ReadyReplicas         int32       `json:"readyReplicas"`
@@ -141,6 +143,7 @@ func (g *gateway) status(ctx context.Context) StatusResponse {
 			Name:              a.name,
 			Namespace:         a.namespace,
 			Host:              a.host,
+			Description:       strings.TrimSpace(d.Annotations[annotationDescription]),
 			Port:              a.port,
 			State:             appState(desired, ready),
 			ReadyReplicas:     ready,

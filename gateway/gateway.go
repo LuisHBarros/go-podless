@@ -26,6 +26,8 @@ const (
 	// annotationReplicas (opcional): quantas réplicas o app ganha ao acordar. Padrão 1.
 	annotationReplicas = "gateway/replicas"
 	maxWakeReplicas    = 10
+	// annotationDescription (opcional): texto livre sobre o app, mostrado no painel.
+	annotationDescription = "kubernetes.io/description"
 )
 
 // app é um Deployment publicado pelo gateway.

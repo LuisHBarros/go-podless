@@ -10,6 +10,7 @@ metadata:
     gateway/host: books.site.com
     gateway/port: "8000"
     gateway/replicas: "3"   # opcional: réplicas ao acordar (padrão 1, máx. 10)
+    kubernetes.io/description: "Catálogo de livros (FastAPI)"   # opcional: aparece no painel
 spec:
   replicas: 0
   selector:

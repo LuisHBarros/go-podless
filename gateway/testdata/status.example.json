@@ -14,6 +14,7 @@
       "name": "books",
       "namespace": "default",
       "host": "books.site.com",
+      "description": "Catálogo de livros (FastAPI)",
       "port": 8080,
       "state": "running",
       "readyReplicas": 6,
@@ -97,6 +98,7 @@
       "name": "agenda",
       "namespace": "pessoal",
       "host": "agenda.site.com",
+      "description": "Agenda pessoal e lembretes (Node.js)",
       "port": 3000,
       "state": "waking",
       "readyReplicas": 0,
@@ -124,6 +126,7 @@
       "name": "fotos",
       "namespace": "default",
       "host": "fotos.site.com",
+      "description": "Galeria de fotos com miniaturas (Django)",
       "port": 8000,
       "state": "running",
       "readyReplicas": 1,
@@ -154,9 +157,44 @@
       ]
     },
     {
+      "name": "blog",
+      "namespace": "default",
+      "host": "blog.site.com",
+      "description": "Blog estático com painel de edição (Next.js)",
+      "port": 3000,
+      "state": "stopping",
+      "readyReplicas": 1,
+      "desiredReplicas": 0,
+      "activeRequests": 0,
+      "requestsPerSecond": 0,
+      "lastRequestAt": "2026-12-08T20:19:58Z",
+      "idleShutdownInSeconds": null,
+      "resources": {
+        "limits": {
+          "cpu": "300m",
+          "memory": "256Mi"
+        }
+      },
+      "usage": {
+        "cpu": "12m",
+        "memory": "88Mi"
+      },
+      "pods": [
+        {
+          "name": "blog-84c9f-t6wvn",
+          "ready": true,
+          "usage": {
+            "cpu": "12m",
+            "memory": "88Mi"
+          }
+        }
+      ]
+    },
+    {
       "name": "wiki",
       "namespace": "pessoal",
       "host": "wiki.site.com",
+      "description": "Wiki de anotações (Go)",
       "port": 8080,
       "state": "stopped",
       "readyReplicas": 0,

@@ -48,7 +48,7 @@ painel     → Caddy (HTTPS) → gateway :8081 (NodePort 30081) → /ui/ e /stat
 
 ## Registrar um app
 
-Deployment com o label `gateway: enabled` e as annotations `gateway/host` e `gateway/port`, e um Service com o mesmo nome do Deployment (veja `deploy/example-app.yaml`). Opcional: `gateway/replicas: "3"` faz o app acordar com 3 réplicas em vez de 1 (de 1 a 10; valor inválido vale 1). O gateway só escala quem está em 0: um `kubectl scale` manual num app ligado é respeitado até o desligamento por ociosidade. O host precisa ser único no cluster. Defina `resources.limits` para o painel mostrar o uso contra o limite.
+Deployment com o label `gateway: enabled` e as annotations `gateway/host` e `gateway/port`, e um Service com o mesmo nome do Deployment (veja `deploy/example-app.yaml`). Opcional: `gateway/replicas: "3"` faz o app acordar com 3 réplicas em vez de 1 (de 1 a 10; valor inválido vale 1). Opcional: `kubernetes.io/description` com um texto livre sobre o app, que o painel mostra abaixo do nome. O gateway só escala quem está em 0: um `kubectl scale` manual num app ligado é respeitado até o desligamento por ociosidade. O host precisa ser único no cluster. Defina `resources.limits` para o painel mostrar o uso contra o limite.
 
 ## Build e deploy
 
