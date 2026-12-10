@@ -1,0 +1,52 @@
+# Publishes the dashboard (gateway-status/) to GitHub Pages in demo mode: it replays
+# status.example.json as if a gateway were answering, so it works with no cluster behind it.
+# The dashboard is the site's root. To publish another static folder next to it (a manual, docs),
+# add "<repo folder>:<path on the site>" to EXTRA_FOLDERS below, e.g. "manual:manual".
+name: Pages demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the demo copy
+        env:
+          EXTRA_FOLDERS: ""
+        run: |
+          cp -r gateway-status _site
+          rm _site/README.md
+          touch _site/.nojekyll
+          sed -i 's|</head>|<meta name="status-mode" content="demo">\n</head>|' _site/index.html
+          grep -q 'name="status-mode" content="demo"' _site/index.html
+          for pair in $EXTRA_FOLDERS; do
+            src="${pair%%:*}"; dst="${pair#*:}"
+            test -d "$src" || { echo "::error::EXTRA_FOLDERS: $src is not a folder"; exit 1; }
+            mkdir -p "_site/$(dirname "$dst")" && cp -r "$src" "_site/$dst"
+          done
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -75,12 +75,68 @@ export function staticSource(raw) {
 }
 
 /**
+ * Demo mode, for a copy of the page with no gateway behind it (GitHub Pages).
+ * Reads a /status file once and replays it every intervalMs as if it were live: timestamps follow
+ * the clock, request rates and pod usage move a little, and idle-shutdown countdowns run and restart.
+ */
+export function demoSource(url, { intervalMs = 2000 } = {}) {
+  let timer = null, base = null, loadedAt = 0, onData = () => {}, onError = () => {};
+  const wobble = (v, k) => v * (1 + (Math.random() * 2 - 1) * k);
+  const frame = () => {
+    const st = normalize(base), now = Date.now(), idle = st.gateway.idleTimeoutSeconds;
+    const elapsed = Math.floor((now - loadedAt) / 1000);
+    // how far the file's own clock is from now, frozen when it loaded (or moving, for busy apps)
+    const shiftAtLoad = base.generatedAt ? loadedAt - Date.parse(base.generatedAt) : 0;
+    const shiftNow = shiftAtLoad + (now - loadedAt);
+    st.generatedAt = new Date(now).toISOString();
+    for (const a of st.apps) {
+      const busy = a.activeRequests > 0 || a.requestsPerSecond > 0;
+      if (a.idleShutdownInSeconds != null) {
+        const start = a.idleShutdownInSeconds, left = start - (elapsed % (start + 1));
+        a.idleShutdownInSeconds = left;
+        a.lastRequestAt = new Date(now - (idle - left) * 1000).toISOString();
+      } else if (a.lastRequestAt) {
+        a.lastRequestAt = new Date(Date.parse(a.lastRequestAt) + (busy ? shiftNow : shiftAtLoad)).toISOString();
+      }
+      if (busy && a.state === 'running') {
+        a.requestsPerSecond = Math.round(wobble(a.requestsPerSecond || 0, 0.15) * 10) / 10;
+        a.activeRequests = Math.max(0, Math.round(wobble(a.activeRequests, 0.5)));
+      }
+      for (const p of a.pods) if (p.usage) p.usage = { cpu: wobble(p.usage.cpu || 0, 0.1), memory: wobble(p.usage.memory || 0, 0.03) };
+      if (a.pods.some((p) => p.usage)) a.usage = a.pods.reduce((s, p) => ({ cpu: s.cpu + (p.usage?.cpu || 0), memory: s.memory + (p.usage?.memory || 0) }), { cpu: 0, memory: 0 });
+    }
+    onData(st);
+  };
+  const tick = async () => {
+    try {
+      if (!base) {
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        base = await r.json(); loadedAt = Date.now();
+      }
+      frame();
+    } catch (e) { onError(e); }
+  };
+  return {
+    kind: 'demo', label: 'Demo · mock data',
+    start(cb, errCb) { onData = cb; if (errCb) onError = errCb; tick(); timer = setInterval(tick, intervalMs); },
+    pause() { clearInterval(timer); timer = null; },
+    resume() { if (!timer) { tick(); timer = setInterval(tick, intervalMs); } },
+    replay() { tick(); },
+    stop() { this.pause(); },
+  };
+}
+
+/**
  * Picks the status URL: ?status=... in the URL, or <meta name="status-url" content="...">.
  * With neither, uses /status on the same origin.
+ * ?demo in the URL, or <meta name="status-mode" content="demo">, replays that URL (default
+ * status.example.json) with demoSource() instead of polling a gateway.
  */
 export function pickSource() {
-  let url = null;
-  try { url = new URLSearchParams(location.search).get('status'); } catch { /* no URL */ }
+  let url = null, demo = false;
+  try { const q = new URLSearchParams(location.search); url = q.get('status'); demo = q.has('demo'); } catch { /* no URL */ }
   url = url || document.querySelector('meta[name="status-url"]')?.content || '';
-  return httpSource(url || '/status');
+  demo = demo || document.querySelector('meta[name="status-mode"]')?.content === 'demo';
+  return demo ? demoSource(url || 'status.example.json') : httpSource(url || '/status');
 }
