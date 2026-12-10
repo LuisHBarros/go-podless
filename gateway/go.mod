@@ -1,4 +1,4 @@
-module k8s-lambda-gateway
+module github.com/LuisHBarros/go-podless/gateway
 
 go 1.26.0
 

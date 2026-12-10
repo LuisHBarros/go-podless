@@ -15,7 +15,7 @@
       "namespace": "default",
       "host": "books.site.com",
       "description": "Book catalog (FastAPI)",
-      "port": 8080,
+      "port": 8000,
       "state": "running",
       "readyReplicas": 6,
       "desiredReplicas": 8,

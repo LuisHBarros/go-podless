@@ -408,7 +408,7 @@ func TestReaper(t *testing.T) {
 func TestStatus(t *testing.T) {
 	stopping := deployment("default", "photos", "photos.site.com", "8000", 0, 1)
 	h := newHarness(t, []string{"default", "personal"},
-		deployment("default", "books", "books.site.com", "8080", 3, 2),
+		deployment("default", "books", "books.site.com", "8000", 3, 2),
 		stopping,
 		deployment("personal", "agenda", "agenda.site.com", "3000", 1, 0),
 		deployment("personal", "wiki", "wiki.site.com", "8080", 0, 0),
