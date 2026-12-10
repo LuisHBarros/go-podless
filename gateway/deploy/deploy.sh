@@ -7,6 +7,9 @@ TAG="${1:-v1}"
 IMAGE="dev.local/gateway:${TAG}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # folder containing gateway/ and gateway-status/
 DEPLOY="${ROOT}/gateway/deploy"
+# Namespace the gateway runs in. It must match metadata.namespace in rbac.yaml and gateway.yaml,
+# and is passed explicitly so the script works whatever namespace the current context points at.
+NS="default"
 
 docker build -f "${ROOT}/gateway/Dockerfile" -t "${IMAGE}" "${ROOT}"
 
@@ -31,8 +34,8 @@ esac
 
 kubectl apply -f "${DEPLOY}/rbac.yaml"
 kubectl apply -f "${DEPLOY}/gateway.yaml"
-kubectl set image deploy/gateway gateway="${IMAGE}"
+kubectl -n "${NS}" set image deploy/gateway gateway="${IMAGE}"
 # Same tag with a new image does not trigger a rollout by itself.
-kubectl rollout restart deploy/gateway
-kubectl rollout status deploy/gateway --timeout=120s
-kubectl logs deploy/gateway
+kubectl -n "${NS}" rollout restart deploy/gateway
+kubectl -n "${NS}" rollout status deploy/gateway --timeout=120s
+kubectl -n "${NS}" logs deploy/gateway
