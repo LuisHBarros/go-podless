@@ -33,8 +33,8 @@
 <tbody>
 <tr><td><code>gateway/main.go</code></td><td>Startup, the two HTTP servers, graceful shutdown.</td></tr>
 <tr><td><code>gateway/config.go</code></td><td>Environment variables and their defaults.</td></tr>
-<tr><td><code>gateway/cache.go</code></td><td>The informers: labeled Deployments and all Pods, per namespace.</td></tr>
-<tr><td><code>gateway/gateway.go</code></td><td>Routing table, proxying, wake-up and the idle reaper.</td></tr>
+<tr><td><code>gateway/cache.go</code></td><td>The informers, per namespace: labeled Deployments, plus all Pods, Services and EndpointSlices.</td></tr>
+<tr><td><code>gateway/gateway.go</code></td><td>Routing table, picking a pod, proxying, wake-up and the idle reaper.</td></tr>
 <tr><td><code>gateway/status.go</code></td><td><code>/status</code> and the metrics-server cache.</td></tr>
 <tr><td><code>gateway/admin.go</code></td><td>The admin server and the dashboard handler.</td></tr>
 <tr><td><code>gateway/deploy/</code></td><td>Manifests, <code>deploy.sh</code> and <code>test-scale.sh</code>.</td></tr>
@@ -44,7 +44,7 @@
 <h2>Test</h2>
 <pre><code>cd gateway
 go vet ./... &amp;&amp; go test -race ./...</code></pre>
-<p>The tests use a fake clientset whose scale reactor marks replicas ready on its own, plus a local <code>httptest</code> backend standing in for the Services. They cover discovery, concurrent cold starts (20 parallel 1 MiB requests, exactly one scale call), the reaper, the fast path making zero API calls, and more.</p>
+<p>The tests use a fake clientset whose scale reactor marks replicas ready on its own, plus a local <code>httptest</code> backend standing in for the Services. They cover discovery, concurrent cold starts (20 parallel 1 MiB requests, exactly one scale call), the reaper, the fast path making zero API calls, requests spread evenly over ready pods, and more.</p>
 <h2>Run it from your machine</h2>
 <pre><code>cd gateway
 KUBECONFIG=~/.kube/config go run .</code></pre>

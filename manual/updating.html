@@ -30,6 +30,7 @@
 <pre><code>git pull
 gateway/deploy/deploy.sh v2</code></pre>
 <p>Use a new tag each time if you like to keep track; the script restarts the Deployment either way, because the same tag with a new image wouldn't trigger a rollout by itself. It also re-applies <code>rbac.yaml</code> and <code>gateway.yaml</code>, so permission changes in a new version come along for free.</p>
+<aside class="warn"><p>Updating by hand instead of with the script? Apply <code>rbac.yaml</code> before the new image. Newer versions watch Services and EndpointSlices, and without that permission the cache never syncs and the gateway exits.</p></aside>
 <h2>What happens during the restart</h2>
 <ul>
 <li><b>There's a short gap.</b> The gateway runs as a single replica with <code>strategy: Recreate</code>, so the old pod stops before the new one starts. While it's gone, every app behind it is unreachable.</li>

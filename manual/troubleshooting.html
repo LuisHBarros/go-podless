@@ -41,18 +41,22 @@
 <h2>Requests get 502</h2>
 <p>The app was reached but failed mid-request. The gateway logs <code>proxy:</code> with the error. That's the app's problem, not the gateway's; check its logs.</p>
 <h2>The gateway never gets ready, then exits</h2>
-<p><code>/readyz</code> stays at <code>503</code>, and after a minute the log says <code>Kubernetes cache did not sync; check the RBAC in every namespace of GATEWAY_NAMESPACES</code>. A namespace in the list is missing its Role or RoleBinding. See <a href="namespaces.html">More namespaces</a>.</p>
+<p><code>/readyz</code> stays at <code>503</code>, and after a minute the log says <code>Kubernetes cache did not sync; check the RBAC in every namespace of GATEWAY_NAMESPACES</code>. A namespace in the list is missing its Role or RoleBinding, or has an old Role without <code>services</code> and <code>endpointslices</code>. See <a href="namespaces.html">More namespaces</a>.</p>
 <h2>An app never goes to sleep</h2>
 <p>Something keeps calling it. Watch <code>requestsPerSecond</code> and <code>lastRequestAt</code> in <code>/status</code>. Uptime checks and crawlers are the usual suspects. Also remember the gateway only counts idle time with zero requests in flight, so one long-running request, like a stream or a WebSocket, keeps the app up for as long as it lasts.</p>
+<h2>Only one replica gets the traffic</h2>
+<p>The gateway spreads requests over the ready pods it finds in the Service's EndpointSlices. If it can't see them, every request goes to the Service address and kube-proxy may keep them all on one pod. Check that:</p>
+<ul>
+<li>the current <code>rbac.yaml</code> is applied in that namespace: it needs <code>services</code> and <code>endpointslices</code>;</li>
+<li>the Service has a port whose number is the app's <code>gateway/port</code>.</li>
+</ul>
+<p><code>test-scale.sh</code> checks this for you and exits with <code>2</code> when a ready replica got nothing.</p>
 <h2>An app I scaled by hand isn't touched</h2>
 <p>That's on purpose. The gateway only scales apps that are at 0, and leaves a running app alone until it goes idle.</p>
 <h2>The dashboard shows no CPU or memory</h2>
 <p>metrics-server isn't installed, or isn't reporting that pod yet. The gateway logs <code>metrics for &lt;namespace&gt; unavailable</code> once per distinct error. Everything else works without it.</p>
 <h2>deploy.sh says it doesn't know how to load the image</h2>
 <p>It recognises kind (contexts named <code>kind-*</code>), <code>minikube</code>, and a local <code>k3s</code> binary. For any other cluster, push the image to a registry yourself and point <code>gateway.yaml</code> at it.</p>
-<h2>deploy.sh fails at <code>kubectl set image</code></h2>
-<p>The manifests put the gateway in <code>default</code>, but the last steps of the script use your context's current namespace. Run it with the context's namespace set to <code>default</code>:</p>
-<pre><code>kubectl config set-context --current --namespace=default</code></pre>
 <h2>The dashboard looks stale after a redeploy</h2>
 <p>It shouldn't: every dashboard file is served with <code>Cache-Control: no-cache</code>. Check that the new pod is actually running with <code>kubectl rollout status deploy/gateway</code>.</p>
 </article>

@@ -31,8 +31,6 @@
 <p>Counters and state live in memory, so the gateway runs as exactly one replica with <code>strategy: Recreate</code>. When it's down, every app behind it is unreachable. After a restart, each running app gets a full idle timeout before shutdown.</p>
 <h2>Every request counts as traffic</h2>
 <p>Bots, crawlers and uptime checks all keep apps awake. If you point an uptime monitor at an app every minute, that app will never sleep. Point it at the gateway's <code>/healthz</code> instead.</p>
-<h2>Uneven load across replicas</h2>
-<p>The gateway reuses keep-alive connections to the Service, and kube-proxy balances per connection, not per request. Wake an app with three replicas and they may not all get traffic. <code>test-scale.sh</code> checks for exactly this and exits with <code>2</code> when it happens.</p>
 <h2>Broad scaling permission</h2>
 <p>The Role can scale any Deployment in the watched namespaces, not just the ones with the label.</p>
 <h2>Plain HTTP to the apps</h2>

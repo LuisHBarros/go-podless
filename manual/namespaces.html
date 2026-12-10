@@ -36,7 +36,7 @@
 <p>For every namespace in the list, copy the <code>Role</code> and <code>RoleBinding</code> from <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/rbac.yaml"><code>rbac.yaml</code></a> and change <b>only</b> <code>metadata.namespace</code>. The binding's subject keeps pointing at the <code>gateway</code> ServiceAccount in <code>default</code>, where the gateway itself runs.</p>
 <p>The Role lets the gateway:</p>
 <ul>
-<li><code>get</code>, <code>list</code> and <code>watch</code> Deployments and Pods;</li>
+<li><code>get</code>, <code>list</code> and <code>watch</code> Deployments, Pods, Services and EndpointSlices;</li>
 <li><code>get</code> and <code>update</code> <code>deployments/scale</code>;</li>
 <li><code>get</code> and <code>list</code> pod metrics from <code>metrics.k8s.io</code>.</li>
 </ul>

@@ -31,7 +31,7 @@
 <ol>
 <li><b>Discovery.</b> The gateway watches Deployments labeled <code>gateway=enabled</code> in the namespaces it's told about, and builds a routing table from their <code>gateway/host</code> and <code>gateway/port</code> annotations.</li>
 <li><b>Routing.</b> A request arrives on <code>:8080</code>. The gateway picks the app by the <code>Host</code> header, ignoring case and any port. An unknown host gets a <code>404</code>.</li>
-<li><b>Fast path.</b> If the app has a ready replica, the request goes straight to <code>&lt;name&gt;.&lt;namespace&gt;.svc.cluster.local:&lt;port&gt;</code>. Nothing on this path calls the Kubernetes API; everything comes from the watch cache.</li>
+<li><b>Fast path.</b> If the app has a ready replica, the request goes straight to a ready pod. The gateway reads the pods behind the Service from its EndpointSlices and takes them in turn, so every replica gets its share. If it has no endpoint information, it falls back to <code>&lt;name&gt;.&lt;namespace&gt;.svc.cluster.local:&lt;port&gt;</code>. Nothing on this path calls the Kubernetes API; everything comes from the watch cache.</li>
 <li><b>Wake-up.</b> If the app is at 0, the gateway scales it to <code>gateway/replicas</code> (default 1), waits until a replica is ready <em>and</em> the Service port accepts a TCP connection, then forwards the request. Requests that pile up meanwhile share that one scale call.</li>
 <li><b>Bedtime.</b> When an app has no requests in flight and no traffic for <code>GATEWAY_IDLE_TIMEOUT</code> (10 minutes by default), it's scaled back to 0.</li>
 </ol>
@@ -58,7 +58,7 @@
 </table>
 <h2>Hands off running apps</h2>
 <p>The gateway only ever scales apps that are <b>at 0</b>. If you <code>kubectl scale</code> a running app to 5 by hand, the gateway leaves it alone until it goes idle, then puts the whole thing to sleep. It never fights you over the replica count of a live app.</p>
-<aside class="note"><p>Want the gory details: the <code>down</code> flag, how the reaper avoids races with the watch, how requests per second are counted? They're in <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/README.md">gateway/README.md</a>.</p></aside>
+<aside class="note"><p>Want the gory details: the <code>down</code> flag, how the reaper avoids races with the watch, how a pod is picked for each request? They're in <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/README.md">gateway/README.md</a>.</p></aside>
 </article>
 <nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
 <footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
