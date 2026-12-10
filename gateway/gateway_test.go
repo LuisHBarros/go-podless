@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +19,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv1 "k8s.io/api/autoscaling/v1"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -606,3 +608,108 @@ func TestProxyStreamsLargeUpload(t *testing.T) {
 type zeroReader struct{}
 
 func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+func service(ns, name string, ports ...corev1.ServicePort) *corev1.Service {
+	return &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
+		Spec:       corev1.ServiceSpec{Ports: ports},
+	}
+}
+
+// slice is an EndpointSlice of Service svc with one port (portName → port) and
+// one endpoint per address; ready=nil leaves the condition unset ("unknown").
+func slice(ns, name, svc string, family discoveryv1.AddressType, portName string, port int32, ready *bool, addrs ...string) *discoveryv1.EndpointSlice {
+	s := &discoveryv1.EndpointSlice{
+		ObjectMeta:  metav1.ObjectMeta{Name: name, Namespace: ns, Labels: map[string]string{discoveryv1.LabelServiceName: svc}},
+		AddressType: family,
+		Ports:       []discoveryv1.EndpointPort{{Name: ptr(portName), Port: ptr(port), Protocol: ptr(corev1.ProtocolTCP)}},
+	}
+	for _, a := range addrs {
+		s.Endpoints = append(s.Endpoints, discoveryv1.Endpoint{Addresses: []string{a}, Conditions: discoveryv1.EndpointConditions{Ready: ready}})
+	}
+	return s
+}
+
+// podServer is a stand-in for one pod: it counts the requests it serves.
+func podServer(t *testing.T) (*httptest.Server, *atomic.Int32, int32) {
+	t.Helper()
+	var hits atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		fmt.Fprintf(w, "ok host=%s", r.Host)
+	}))
+	t.Cleanup(s.Close)
+	_, port, _ := strings.Cut(s.Listener.Addr().String(), ":")
+	n, _ := strconv.Atoi(port)
+	return s, &hits, int32(n)
+}
+
+// Issue #1: with several replicas, requests must reach every ready pod, not
+// only the one the first keep-alive connections went to.
+func TestBalancesAcrossReadyEndpoints(t *testing.T) {
+	_, hitsA, portA := podServer(t)
+	_, hitsB, portB := podServer(t)
+	_, hitsC, portC := podServer(t)
+	v4 := discoveryv1.AddressTypeIPv4
+	h := newHarness(t, []string{"default"},
+		deployment("default", "books", "books.site.com", "8000", 3, 3),
+		service("default", "books",
+			corev1.ServicePort{Name: "metrics", Port: 9000},
+			corev1.ServicePort{Name: "http", Port: 8000}),
+		slice("default", "books-a", "books", v4, "http", portA, ptr(true), "127.0.0.1"),
+		slice("default", "books-b", "books", v4, "http", portB, nil, "127.0.0.1"),          // Ready unset counts as ready
+		slice("default", "books-c", "books", v4, "http", portC, ptr(false), "127.0.0.1"),   // not ready
+		slice("default", "books-m", "books", v4, "metrics", portC, ptr(true), "127.0.0.1"), // another Service port
+		slice("default", "other-a", "other", v4, "http", portC, ptr(true), "127.0.0.1"),    // another Service
+	)
+	for i := range 10 {
+		w := h.do("books.site.com", "/", "")
+		// The harness backend (the Service address) answers with "path=", the pods without it.
+		if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, "host=books.site.com") || strings.Contains(body, "path=") {
+			t.Fatalf("request %d: %d %q", i, w.Code, body)
+		}
+	}
+	if hitsA.Load() != 5 || hitsB.Load() != 5 || hitsC.Load() != 0 {
+		t.Errorf("hits a=%d b=%d c=%d, want 5 5 0", hitsA.Load(), hitsB.Load(), hitsC.Load())
+	}
+
+	// Without endpoint information the gateway falls back to the Service address.
+	for _, name := range []string{"books-a", "books-b"} {
+		if err := h.cs.DiscoveryV1().EndpointSlices("default").Delete(context.Background(), name, metav1.DeleteOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eventually(t, "endpoints gone", func() bool { return len(h.g.cache.endpoints("default", "books", 8000)) == 0 })
+	if w := h.do("books.site.com", "/", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "path=/") {
+		t.Errorf("fallback: %d %q", w.Code, w.Body.String())
+	}
+}
+
+func TestEndpoints(t *testing.T) {
+	v4, v6 := discoveryv1.AddressTypeIPv4, discoveryv1.AddressTypeIPv6
+	h := newHarness(t, []string{"default"},
+		service("default", "dual", corev1.ServicePort{Port: 80}),
+		slice("default", "dual-4", "dual", v4, "", 8080, ptr(true), "10.0.0.2", "10.0.0.1"),
+		slice("default", "dual-4b", "dual", v4, "", 8080, ptr(true), "10.0.0.1"), // same address twice
+		slice("default", "dual-6", "dual", v6, "", 8080, ptr(true), "fd00::1"),
+		service("default", "six", corev1.ServicePort{Port: 80}),
+		slice("default", "six-6", "six", v6, "", 8080, ptr(true), "fd00::1"),
+		service("default", "udp", corev1.ServicePort{Port: 53, Protocol: corev1.ProtocolUDP}),
+	)
+	c := h.g.cache
+	for _, tc := range []struct {
+		name string
+		port int
+		want string
+	}{
+		{"dual", 80, "10.0.0.1:8080 10.0.0.2:8080"},
+		{"dual", 81, ""}, // no such Service port
+		{"six", 80, "[fd00::1]:8080"},
+		{"udp", 53, ""},     // not TCP
+		{"missing", 80, ""}, // no Service
+	} {
+		if got := strings.Join(c.endpoints("default", tc.name, tc.port), " "); got != tc.want {
+			t.Errorf("%s:%d = %q, want %q", tc.name, tc.port, got, tc.want)
+		}
+	}
+}

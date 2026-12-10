@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"fmt"
+	"net"
 	"sort"
+	"strconv"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/informers"
@@ -19,16 +22,21 @@ import (
 
 const gatewayLabel = "gateway=enabled"
 
-// clusterCache holds the Deployments (with gateway=enabled) and Pods of every
-// watched namespace, fed by watch. This way neither the request path nor
-// /status has to query the Kubernetes API.
+// clusterCache holds the Deployments (with gateway=enabled), Pods, Services and
+// EndpointSlices of every watched namespace, fed by watch. This way neither the
+// request path nor /status has to query the Kubernetes API.
 type clusterCache struct {
 	namespaces []string
 	factories  []informers.SharedInformerFactory
 	deps       map[string]appslisters.DeploymentLister
 	pods       map[string]corelisters.PodLister
+	services   map[string]corelisters.ServiceLister
+	slices     map[string]cache.Indexer // EndpointSlices, indexed by Service name
 	synced     []cache.InformerSynced
 }
+
+// sliceServiceIndex indexes EndpointSlices by the name of the Service they belong to.
+const sliceServiceIndex = "service"
 
 // newClusterCache builds the informers. onDeployments is called on every change
 // to a watched Deployment (and on every resync).
@@ -37,6 +45,8 @@ func newClusterCache(cs kubernetes.Interface, namespaces []string, resync time.D
 		namespaces: namespaces,
 		deps:       map[string]appslisters.DeploymentLister{},
 		pods:       map[string]corelisters.PodLister{},
+		services:   map[string]corelisters.ServiceLister{},
+		slices:     map[string]cache.Indexer{},
 	}
 	handler := cache.ResourceEventHandlerFuncs{
 		AddFunc:    func(any) { onDeployments() },
@@ -55,10 +65,19 @@ func newClusterCache(cs kubernetes.Interface, namespaces []string, resync time.D
 		// Pods: all of them in the namespace (pods do not inherit the gateway=enabled label).
 		pf := informers.NewSharedInformerFactoryWithOptions(cs, 0, informers.WithNamespace(ns))
 		pi := pf.Core().V1().Pods()
+		// Services and EndpointSlices: to send each request to a ready pod (see endpoints).
+		si := pf.Core().V1().Services()
+		ei := pf.Discovery().V1().EndpointSlices()
+		if err := ei.Informer().AddIndexers(cache.Indexers{sliceServiceIndex: sliceService}); err != nil {
+			return nil, fmt.Errorf("namespace %s: %w", ns, err)
+		}
 
 		c.deps[ns] = di.Lister()
 		c.pods[ns] = pi.Lister()
-		c.synced = append(c.synced, di.Informer().HasSynced, pi.Informer().HasSynced)
+		c.services[ns] = si.Lister()
+		c.slices[ns] = ei.Informer().GetIndexer()
+		c.synced = append(c.synced, di.Informer().HasSynced, pi.Informer().HasSynced,
+			si.Informer().HasSynced, ei.Informer().HasSynced)
 		c.factories = append(c.factories, df, pf)
 	}
 	return c, nil
@@ -131,6 +150,91 @@ func (c *clusterCache) podsFor(ns string, sel labels.Selector) []*corev1.Pod {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
+}
+
+func sliceService(obj any) ([]string, error) {
+	s, ok := obj.(*discoveryv1.EndpointSlice)
+	if !ok {
+		return nil, nil
+	}
+	if name := s.Labels[discoveryv1.LabelServiceName]; name != "" {
+		return []string{name}, nil
+	}
+	return nil, nil
+}
+
+// endpoints returns the ready "ip:port" addresses behind port `port` of the
+// Service ns/name, sorted. It returns nil when the Service or that port is
+// unknown, or no endpoint is ready, and the caller then uses the Service address.
+//
+// The Service's port is matched by number, and the EndpointSlice port by the
+// Service port's name, because the pod's port (targetPort) may differ.
+// IPv4 addresses are preferred; IPv6 is used only when there is no IPv4 one.
+func (c *clusterCache) endpoints(ns, name string, port int) []string {
+	sl, ok := c.services[ns]
+	if !ok {
+		return nil
+	}
+	svc, err := sl.Services(ns).Get(name)
+	if err != nil {
+		return nil
+	}
+	portName, found := "", false
+	for _, p := range svc.Spec.Ports {
+		if int(p.Port) == port && (p.Protocol == "" || p.Protocol == corev1.ProtocolTCP) {
+			portName, found = p.Name, true
+			break
+		}
+	}
+	if !found {
+		return nil
+	}
+	objs, err := c.slices[ns].ByIndex(sliceServiceIndex, name)
+	if err != nil {
+		return nil
+	}
+	byFamily := map[discoveryv1.AddressType][]string{}
+	seen := map[string]bool{}
+	for _, obj := range objs {
+		s := obj.(*discoveryv1.EndpointSlice)
+		if s.AddressType != discoveryv1.AddressTypeIPv4 && s.AddressType != discoveryv1.AddressTypeIPv6 {
+			continue
+		}
+		target := int32(-1)
+		for _, p := range s.Ports {
+			if p.Port != nil && deref(p.Name) == portName && (p.Protocol == nil || *p.Protocol == corev1.ProtocolTCP) {
+				target = *p.Port
+				break
+			}
+		}
+		if target < 1 {
+			continue
+		}
+		for _, e := range s.Endpoints {
+			// A nil Ready means "unknown" and, by the API's contract, counts as ready.
+			if (e.Conditions.Ready != nil && !*e.Conditions.Ready) || len(e.Addresses) == 0 {
+				continue
+			}
+			addr := net.JoinHostPort(e.Addresses[0], strconv.Itoa(int(target)))
+			if !seen[addr] {
+				seen[addr] = true
+				byFamily[s.AddressType] = append(byFamily[s.AddressType], addr)
+			}
+		}
+	}
+	out := byFamily[discoveryv1.AddressTypeIPv4]
+	if len(out) == 0 {
+		out = byFamily[discoveryv1.AddressTypeIPv6]
+	}
+	sort.Strings(out)
+	return out
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func podReady(p *corev1.Pod) bool {

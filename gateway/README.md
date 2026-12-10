@@ -4,10 +4,11 @@ How the Go gateway works inside. To deploy, configure and use it, see the [root 
 
 ## Watch-based cache
 
-[`cache.go`](cache.go) runs two informers per watched namespace:
+[`cache.go`](cache.go) runs four informers per watched namespace:
 
 - **Deployments** filtered by `gateway=enabled`;
-- **all Pods**, because pods do not inherit the Deployment's label.
+- **all Pods**, because pods do not inherit the Deployment's label;
+- **all Services** and **EndpointSlices**, to route each request to a ready pod (see below).
 
 Every Deployment event calls `rebuild()` ([`gateway.go`](gateway.go)), which recomputes the
 host → app table. An app whose namespace/name, port and selector did not change keeps its
@@ -24,13 +25,33 @@ if again, _ := g.lookup("books.site.com"); again != books {
 
 All of these read only the cache:
 
-- routing;
+- routing, including the choice of pod;
 - the check whether an app is ready;
 - the reaper's check whether an app is running;
 - `/status`.
 
 The Kubernetes API is called only for `GetScale`/`UpdateScale`. `TestRunningAppSkipsAPI` sends 5
 requests to a running app and asserts zero API calls.
+
+## Load balancing across replicas
+
+The gateway does not send requests to the Service's virtual IP. kube-proxy balances per TCP
+connection, and the gateway keeps connections alive, so the first connections, which all opened
+while only one pod was ready, would keep carrying the load (issue #1).
+
+Instead, `upstream()` ([`gateway.go`](gateway.go)) picks a pod for every request:
+
+1. `endpoints()` ([`cache.go`](cache.go)) finds the Service port whose number is `gateway/port`, then
+   collects the ready addresses for that port name from the Service's EndpointSlices. The pod port
+   comes from the slice, so a `targetPort` that differs from the Service port works. IPv4 addresses
+   are preferred over IPv6.
+2. The app takes them round-robin.
+3. With no Service, no matching port or no ready endpoint in the cache, the request goes to the
+   Service address as before.
+
+The original `Host` header is kept. `TestBalancesAcrossReadyEndpoints` sends 10 requests to two
+ready pods and expects 5 on each, none on a pod that is not ready, and a fallback to the Service
+once the slices are gone.
 
 ## Wake-up
 
@@ -115,4 +136,5 @@ go vet ./... && go test -race ./...
 ```
 
 [`gateway_test.go`](gateway_test.go) uses a fake clientset whose scale reactor marks the requested
-replicas ready (`autoBoot`), plus a local `httptest` backend in place of the Services.
+replicas ready (`autoBoot`), plus a local `httptest` backend in place of the Services. Tests that
+need pods behind a Service create a Service and EndpointSlices pointing at their own local servers.

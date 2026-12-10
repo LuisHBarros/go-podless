@@ -23,8 +23,10 @@ Internet ─────────▶ Caddy ───────────�
    a routing table from their `gateway/host` and `gateway/port` annotations.
 2. A request arrives on `:8080`. The app is chosen by the `Host` header, ignoring case and any port.
    An unknown host gets `404`.
-3. If the app has a ready replica, the request goes straight to
-   `<name>.<namespace>.svc.cluster.local:<port>`. No Kubernetes API call is made on this path.
+3. If the app has a ready replica, the request goes straight to a ready pod. The gateway reads the
+   pods behind the Service's `gateway/port` from its EndpointSlices and takes them in turn, so every
+   replica gets its share. With no endpoint information it uses
+   `<name>.<namespace>.svc.cluster.local:<port>` instead. No Kubernetes API call is made on this path.
 4. If the app is at 0 replicas, the gateway scales it to `gateway/replicas` (default 1). It waits until
    a replica is ready and the Service port accepts a TCP connection, then forwards the request. If
    that takes longer than `GATEWAY_WAKE_TIMEOUT`, the client gets `503` with `Retry-After: 5`.
@@ -219,9 +221,6 @@ that Go does not know about. Copy the file to `gateway/testdata/` after editing 
   restart, each running app gets a full idle timeout before shutdown.
 - **Every request counts as traffic**, including bots, crawlers and uptime checks, so they keep apps
   awake.
-- **Uneven load across replicas.** The gateway reuses keep-alive connections to the Service, and
-  kube-proxy balances per connection. Several replicas may not all get traffic.
-  `test-scale.sh` reports this.
 - **Broad scaling permission.** The Role can scale any Deployment in the watched namespaces.
 - **Plain HTTP to the apps.** The gateway talks to apps over plain HTTP, and TLS ends at the edge
   proxy.
