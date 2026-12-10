@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration · go-podless manual</title>
+<meta name="description" content="Everything is an environment variable on the gateway container, and every one of them is optional. The defaults are sane; most people change the idle timeout and nothing else.">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="configuration">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Configuration</p>
+<article>
+<h1>Configuration</h1>
+<p class="lede">Everything is an environment variable on the gateway container, and every one of them is optional. The defaults are sane; most people change the idle timeout and nothing else.</p>
+<table>
+<thead><tr><th>Variable</th><th>Default</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>GATEWAY_NAMESPACES</code></td><td><code>default</code></td><td>Comma-separated namespaces to watch. Each one needs RBAC; see <a href="namespaces.html">More namespaces</a>.</td></tr>
+<tr><td><code>GATEWAY_IDLE_TIMEOUT</code></td><td><code>10m</code></td><td>Time without requests before an app is scaled to 0.</td></tr>
+<tr><td><code>GATEWAY_WAKE_TIMEOUT</code></td><td><code>1m</code></td><td>How long a request waits for its app before giving up with <code>503</code>.</td></tr>
+<tr><td><code>GATEWAY_REAP_INTERVAL</code></td><td><code>30s</code></td><td>How often idle apps are checked.</td></tr>
+<tr><td><code>GATEWAY_DISCOVERY_INTERVAL</code></td><td><code>15s</code></td><td>Informer resync. Changes arrive immediately through the watch anyway.</td></tr>
+<tr><td><code>GATEWAY_METRICS_TTL</code></td><td><code>10s</code></td><td>How long metrics-server data is cached, per namespace.</td></tr>
+<tr><td><code>GATEWAY_ADDR</code></td><td><code>:8080</code></td><td>App traffic listener.</td></tr>
+<tr><td><code>GATEWAY_ADMIN_ADDR</code></td><td><code>:8081</code></td><td>Admin listener.</td></tr>
+<tr><td><code>GATEWAY_NODE_PORT</code></td><td><code>30080</code></td><td>Only reported in <code>/status</code>. Doesn't change any port.</td></tr>
+<tr><td><code>GATEWAY_UI_DIR</code></td><td><code>/ui</code></td><td>Dashboard folder. Set it to empty to turn off <code>/ui/</code> and the <code>/</code> redirect.</td></tr>
+<tr><td><code>GATEWAY_CORS_ORIGIN</code></td><td><i>unset</i></td><td><code>Access-Control-Allow-Origin</code> for <code>/status</code>, for a dashboard hosted elsewhere.</td></tr>
+<tr><td><code>KUBECONFIG</code></td><td><i>unset</i></td><td>Use this kubeconfig instead of the in-cluster ServiceAccount.</td></tr>
+</tbody>
+</table>
+<h2>Durations</h2>
+<p>Durations use Go syntax (<code>30s</code>, <code>10m</code>, <code>1h30m</code>) and must be positive. An invalid value stops the gateway at startup with a message telling you which variable is wrong. That's on purpose: a typo should never quietly turn into "never sleep".</p>
+<h2>Where to set them</h2>
+<p>In <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/gateway.yaml"><code>gateway.yaml</code></a>, under the container's <code>env</code>. The manifest already sets <code>GATEWAY_NAMESPACES</code>, <code>GATEWAY_IDLE_TIMEOUT</code>, <code>GATEWAY_WAKE_TIMEOUT</code> and <code>GATEWAY_NODE_PORT</code>, so you can see the shape.</p>
+<aside class="note"><p><code>kubectl set env deploy/gateway …</code> works for a quick experiment, but the next <code>deploy.sh</code> re-applies <code>gateway.yaml</code> and puts the manifest's values back. Make lasting changes in the file.</p></aside>
+<h2>Picking an idle timeout</h2>
+<p>Short timeouts save more memory but make more people wait for a cold start. Ten minutes covers someone clicking around an app and leaving for coffee. If an app takes a long time to boot, go longer; if it's a demo nobody touches, go shorter. Just remember that <a href="limitations.html">every request counts</a>, bots included.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

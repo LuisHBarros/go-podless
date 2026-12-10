@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registering an app · go-podless manual</title>
+<meta name="description" content="Any Deployment can go to sleep. It takes one label, two annotations and a Service with the same name.">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="registering-apps">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Registering an app</p>
+<article>
+<h1>Registering an app</h1>
+<p class="lede">Any Deployment can go to sleep. It takes one label, two annotations and a Service with the same name.</p>
+<h2>The minimum</h2>
+<p>Here's the example app from <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/example-app.yaml"><code>example-app.yaml</code></a>, trimmed to the parts that matter:</p>
+<pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: books
+  labels:
+    gateway: enabled                       # opt in
+  annotations:
+    gateway/host: books.site.com
+    gateway/port: "8000"
+    gateway/replicas: "3"
+    kubernetes.io/description: "Book catalog (FastAPI)"
+spec:
+  replicas: 0                              # start asleep
+  # selector, template with a readinessProbe and resources.limits…
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: books                              # same name as the Deployment
+spec:
+  selector:
+    app: books
+  ports:
+    - port: 8000
+      targetPort: 8000</code></pre>
+<p>Apply it, and within a moment the gateway logs <code>default/books: published at books.site.com → …</code>. Done.</p>
+<h2>The annotations</h2>
+<table>
+<thead><tr><th>Annotation</th><th>Required</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>gateway/host</code></td><td>yes</td><td>The hostname routed to this app. Lower-cased. Must be unique across everything the gateway watches.</td></tr>
+<tr><td><code>gateway/port</code></td><td>yes</td><td>The port on the Service that shares the Deployment's name (1–65535).</td></tr>
+<tr><td><code>gateway/replicas</code></td><td>no</td><td>How many replicas to start on wake-up. Anything above 10 becomes 10. Missing, below 1 or not a number means 1.</td></tr>
+<tr><td><code>kubernetes.io/description</code></td><td>no</td><td>Free text shown on the dashboard.</td></tr>
+</tbody>
+</table>
+<h2>Do yourself two favors</h2>
+<p><b>Add a readinessProbe.</b> The gateway decides a pod is up from the Deployment's <code>readyReplicas</code>, then double-checks that the Service port accepts a TCP connection. A proper readinessProbe means the first request reaches an app that can actually answer it, instead of one that's still loading its config.</p>
+<p><b>Expose <code>gateway/port</code> on the Service.</b> The gateway finds the Service port whose number is <code>gateway/port</code> and sends each request to a ready pod behind it. The pod port comes from the EndpointSlice, so a <code>targetPort</code> different from the Service port is fine.</p>
+<p><b>Set <code>resources.limits</code>.</b> The dashboard shows usage against the limit. Without one, it has nothing to compare to.</p>
+<h2>When an app is skipped</h2>
+<p>The gateway ignores a Deployment and logs one warning (until the Deployment changes) when:</p>
+<ul>
+<li><code>gateway/host</code> or <code>gateway/port</code> is missing;</li>
+<li>the port is not a number between 1 and 65535;</li>
+<li>another app already took that hostname;</li>
+<li>its selector is invalid.</li>
+</ul>
+<p>Look for lines like <code>missing gateway/host and gateway/port annotations; ignored</code> or <code>host books.site.com already belongs to default/books; ignored</code> in <code>kubectl logs deploy/gateway</code>.</p>
+<aside class="note"><p>The app must live in a namespace the gateway watches. That's only <code>default</code> out of the box. See <a href="namespaces.html">More namespaces</a>.</p></aside>
+</article>
+</main>
+</div>
+</body>
+</html>

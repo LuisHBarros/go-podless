@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limitations · go-podless manual</title>
+<meta name="description" content="go-podless is small on purpose. Here&#x27;s what that costs you, so nothing surprises you in production.">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="limitations">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Limitations</p>
+<article>
+<h1>Limitations</h1>
+<p class="lede">go-podless is small on purpose. Here's what that costs you, so nothing surprises you in production.</p>
+<h2>One replica only</h2>
+<p>Counters and state live in memory, so the gateway runs as exactly one replica with <code>strategy: Recreate</code>. When it's down, every app behind it is unreachable. After a restart, each running app gets a full idle timeout before shutdown.</p>
+<h2>Every request counts as traffic</h2>
+<p>Bots, crawlers and uptime checks all keep apps awake. If you point an uptime monitor at an app every minute, that app will never sleep. Point it at the gateway's <code>/healthz</code> instead.</p>
+<h2>Broad scaling permission</h2>
+<p>The Role can scale any Deployment in the watched namespaces, not just the ones with the label.</p>
+<h2>Plain HTTP to the apps</h2>
+<p>The gateway talks to apps over plain HTTP inside the cluster. TLS ends at the edge proxy.</p>
+<h2>Cold starts are real</h2>
+<p>The first request after a nap waits for the pod to boot. For a small Go service that's quick; for a JVM app with a big heap, budget accordingly and raise <code>GATEWAY_WAKE_TIMEOUT</code> if you need to.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

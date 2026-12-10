@@ -44,6 +44,8 @@ The internals are described in [gateway/README.md](gateway/README.md), and the d
 [gateway-status/README.md](gateway-status/README.md).
 A [live demo of the dashboard](https://luishbarros.github.io/go-podless/) runs on mock data, with no
 cluster behind it.
+The [manual](https://luishbarros.github.io/go-podless/manual/) covers setup, configuration and
+troubleshooting chapter by chapter.
 
 ## Quick start
 

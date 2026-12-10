@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ · go-podless manual</title>
+<meta name="description" content="FAQ">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="faq">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ FAQ</p>
+<article>
+<h1>FAQ</h1>
+<h2>Does my app need to know about go-podless?</h2>
+<p>No. It's a regular Deployment behind a regular Service. It gets the original <code>Host</code> header and streamed bodies, like behind any reverse proxy. Remove the label and it's just a Deployment again.</p>
+<h2>Does it need CRDs, an operator or a service mesh?</h2>
+<p>No. One binary, one ServiceAccount, one Role per namespace, and a label on each Deployment.</p>
+<h2>Which clusters does it run on?</h2>
+<p>The gateway talks to the standard Kubernetes API, so any cluster where it can watch Deployments and scale them. The deploy script itself knows how to load the image into kind, minikube and a local k3s. It was built with k3s on a single host in mind.</p>
+<h2>Can I run more than one gateway replica?</h2>
+<p>Not today. State lives in memory, so the manifest runs one replica on purpose. See <a href="limitations.html">Limitations</a>.</p>
+<h2>What happens to a request while the app wakes up?</h2>
+<p>It waits, held open by the gateway, until a replica is ready and the Service port accepts connections. Then it's forwarded as if nothing happened. If that takes longer than <code>GATEWAY_WAKE_TIMEOUT</code>, the client gets <code>503</code> with <code>Retry-After: 5</code>.</p>
+<h2>Will a hundred simultaneous requests start a hundred scale-ups?</h2>
+<p>No. The first one scales the app; the rest wait for it and share the result. The test suite checks exactly this.</p>
+<h2>Can I keep an app awake?</h2>
+<p>Take it out of the gateway's hands: remove the <code>gateway=enabled</code> label and scale it yourself. Or set a long idle timeout for everyone. There's no per-app timeout.</p>
+<h2>Is the dashboard safe to expose?</h2>
+<p>Only behind authentication. The admin port has none of its own. Put it behind Caddy's <code>basic_auth</code> as shown in <a href="going-public.html">Going public</a>.</p>
+<h2>Where do I report a bug?</h2>
+<p>Open an issue on <a href="https://github.com/LuisHBarros/go-podless/issues">GitHub</a>.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

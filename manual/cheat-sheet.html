@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheat sheet · go-podless manual</title>
+<meta name="description" content="The commands you&#x27;ll actually type. Assumes the defaults: namespace default, ports 30080 and 30081.">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="cheat-sheet">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Cheat sheet</p>
+<article>
+<h1>Cheat sheet</h1>
+<p class="lede">The commands you'll actually type. Assumes the defaults: namespace <code>default</code>, ports 30080 and 30081.</p>
+<h2>Gateway</h2>
+<table class="keys">
+<thead><tr><th>To</th><th>Run</th></tr></thead>
+<tbody>
+<tr><td>Deploy or redeploy</td><td><code>gateway/deploy/deploy.sh [tag]</code></td></tr>
+<tr><td>Follow the logs</td><td><code>kubectl logs -f deploy/gateway</code></td></tr>
+<tr><td>Is it ready?</td><td><code>curl -s localhost:30081/readyz</code></td></tr>
+<tr><td>Everything, as JSON</td><td><code>curl -s localhost:30081/status</code></td></tr>
+<tr><td>Open the dashboard</td><td><code>http://localhost:30081/</code></td></tr>
+<tr><td>Change a setting</td><td><code>kubectl set env deploy/gateway GATEWAY_IDLE_TIMEOUT=30m</code></td></tr>
+</tbody>
+</table>
+<h2>Apps</h2>
+<table class="keys">
+<thead><tr><th>To</th><th>Run</th></tr></thead>
+<tbody>
+<tr><td>Opt an app in</td><td><code>kubectl label deploy books gateway=enabled</code></td></tr>
+<tr><td>Give it a hostname</td><td><code>kubectl annotate deploy books gateway/host=books.site.com</code></td></tr>
+<tr><td>Tell it the port</td><td><code>kubectl annotate deploy books gateway/port=8000</code></td></tr>
+<tr><td>Wake with 3 replicas</td><td><code>kubectl annotate deploy books gateway/replicas=3 --overwrite</code></td></tr>
+<tr><td>Wake it now</td><td><code>curl -H 'Host: books.site.com' localhost:30080/</code></td></tr>
+<tr><td>Put it to sleep now</td><td><code>kubectl scale deploy books --replicas=0</code></td></tr>
+<tr><td>Opt it out</td><td><code>kubectl label deploy books gateway-</code></td></tr>
+<tr><td>Run the full test</td><td><code>gateway/deploy/test-scale.sh 3 300 20</code></td></tr>
+</tbody>
+</table>
+<h2>Development</h2>
+<table class="keys">
+<thead><tr><th>To</th><th>Run</th></tr></thead>
+<tbody>
+<tr><td>Vet and test</td><td><code>cd gateway &amp;&amp; go vet ./... &amp;&amp; go test -race ./...</code></td></tr>
+<tr><td>Run against a cluster from your laptop</td><td><code>cd gateway &amp;&amp; KUBECONFIG=~/.kube/config go run .</code></td></tr>
+<tr><td>Build the image by hand</td><td><code>docker build -f gateway/Dockerfile -t dev.local/gateway:v1 .</code></td></tr>
+</tbody>
+</table>
+</article>
+</main>
+</div>
+</body>
+</html>

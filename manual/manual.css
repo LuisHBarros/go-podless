@@ -1,0 +1,88 @@
+/* The go-podless manual. Same palette and type as the dashboard (gateway-status/css/app.css):
+   aluminium and ink, blue = running, orange = waking, Geist + Geist Mono. Static, no build step. */
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap");
+:root{color-scheme:light dark;
+  --bg:light-dark(#e9eaec,#141517);--card:light-dark(#ffffff,#1d1f22);--ink:light-dark(#111214,#eceef1);
+  --mute:light-dark(#5d636c,#9aa1ab);--line:light-dark(#c9ccd1,#33363b);--edge:light-dark(#1a1b1e,#0a0b0c);
+  --code:light-dark(#f3f4f5,#18191c);
+  --run:#2f6fe4;--run-ink:light-dark(#2356b8,#7ea6f2);--run-soft:light-dark(#eaf1fd,#172540);
+  --wake:#ff4f00;--wake-ink:light-dark(#c93e00,#ff9a66);--wake-soft:light-dark(#fff0e8,#3a2216);
+  --side:17rem}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Geist,system-ui,sans-serif}
+a{color:var(--run-ink);text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--run);outline-offset:2px;border-radius:4px}
+code,pre,kbd,.mono{font-family:"Geist Mono",ui-monospace,monospace}
+.skip{position:absolute;left:-999px;top:8px;background:var(--card);padding:8px 12px;border-radius:8px;z-index:9}
+.skip:focus{left:8px}
+
+.book{display:grid;grid-template-columns:var(--side) minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;border-right:1px solid var(--line);
+  background:var(--card);padding:22px 16px 28px}
+.brand{display:block;color:var(--ink);text-decoration:none;font-weight:600;font-size:20px;letter-spacing:-.01em;margin:0 6px 2px}
+.brand span{color:var(--mute);font-weight:400}
+.brand-sub{margin:0 6px 16px;color:var(--mute);font-size:14px}
+.filter{width:100%;font:15px Geist,system-ui,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);
+  background:var(--bg);color:var(--ink);margin-bottom:14px}
+.toc h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:18px 6px 6px;font-weight:500}
+.toc ol{list-style:none;margin:0;padding:0}
+.toc a{display:flex;gap:10px;padding:5px 6px;border-radius:7px;color:var(--ink);text-decoration:none;font-size:15px;line-height:1.35}
+.toc a:hover{background:var(--bg)}
+.toc a[aria-current=page]{background:var(--run-soft);color:var(--run-ink);font-weight:500}
+.toc .n{font-family:"Geist Mono",ui-monospace,monospace;font-size:12px;color:var(--mute);min-width:1.6em;padding-top:2px}
+.toc .empty{color:var(--mute);font-size:14px;margin:6px}
+.menu{display:none}
+
+main{padding:clamp(24px,5vw,64px) clamp(18px,5vw,72px) 64px;max-width:52rem;width:100%}
+.crumbs{margin:0 0 28px;color:var(--mute);font-size:14px}
+.crumbs a{color:var(--mute)}
+h1{font-size:clamp(34px,5vw,48px);line-height:1.05;letter-spacing:-.025em;margin:0 0 18px;font-weight:600}
+h2{font-size:24px;letter-spacing:-.015em;margin:44px 0 10px;font-weight:600;line-height:1.2}
+.lede{font-size:20px;line-height:1.5;color:var(--ink);margin:0 0 26px}
+p,li{max-width:68ch}
+li{margin:4px 0}
+li::marker{color:var(--mute)}
+b{font-weight:600}
+code{font-size:.88em;background:var(--code);border:1px solid var(--line);border-radius:5px;padding:.05em .35em;overflow-wrap:anywhere}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;font-size:14px;line-height:1.55}
+pre code{background:none;border:0;padding:0;font-size:inherit;overflow-wrap:normal}
+pre.diagram{font-size:12.5px;line-height:1.4}
+kbd{font-size:.85em;padding:.1em .45em;border:1.5px solid var(--edge);border-bottom-width:3px;border-radius:6px;background:var(--card)}
+table{border-collapse:collapse;width:100%;margin:14px 0 20px;font-size:15.5px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:block;overflow-x:auto}
+th,td{text-align:left;vertical-align:top;padding:9px 14px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{font-weight:500;color:var(--mute);font-size:14px;white-space:nowrap}
+td:first-child{white-space:nowrap}
+table.keys td:first-child{white-space:normal;width:40%}
+aside{border:1px solid var(--line);border-left:4px solid var(--run);background:var(--run-soft);border-radius:10px;padding:2px 16px;margin:22px 0}
+aside.warn{border-left-color:var(--wake);background:var(--wake-soft)}
+.pill{display:inline-block;padding:0 10px;border-radius:99px;font-size:14px;font-weight:500;border:1.5px solid transparent;white-space:nowrap}
+.pill.run{background:var(--run);color:#fff}
+.pill.wake{background:var(--wake);color:#fff}
+.pill.stop{background:light-dark(#8a9099,#6b717a);color:#fff}
+.pill.off{border:1.5px dashed var(--mute);color:var(--mute)}
+.contents{columns:2 15rem;column-gap:32px;padding-left:1.4em}
+.contents li{break-inside:avoid}
+
+.pager{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:56px;padding-top:24px;border-top:1px solid var(--line)}
+.pager a{display:block;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);text-decoration:none}
+.pager a:hover{border-color:var(--run)}
+.pager small{display:block;color:var(--mute);font-size:13px}
+.pager .next{grid-column:2;text-align:right}
+footer{margin-top:36px;color:var(--mute);font-size:14px}
+
+@media (max-width:860px){
+  .book{display:block}
+  .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:14px 16px}
+  .side-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .brand-sub{display:none}
+  .menu{display:inline-flex;align-items:center;font:500 15px Geist,system-ui,sans-serif;min-height:40px;padding:0 14px;
+    border-radius:10px;border:1.5px solid var(--edge);background:var(--card);color:var(--ink);cursor:pointer}
+  .side:not(.open) .toc-body{display:none}
+  .toc-body{margin-top:12px}
+  .pager{grid-template-columns:1fr}
+  .pager .next{grid-column:1}
+}
+@media print{.side,.pager,.skip{display:none}.book{display:block}main{max-width:none}}

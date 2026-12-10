@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taking it for a spin · go-podless manual</title>
+<meta name="description" content="Poke it with curl, then let the test script run the whole sleep-wake-load cycle for you.">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="trying-it">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Taking it for a spin</p>
+<article>
+<h1>Taking it for a spin</h1>
+<p class="lede">Poke it with curl, then let the test script run the whole sleep-wake-load cycle for you.</p>
+<h2>Poke it</h2>
+<p>With the gateway deployed and <code>books</code> asleep:</p>
+<pre><code>$ curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: nothing.example' localhost:30080/
+404
+$ curl -s localhost:30081/readyz
+ok
+$ curl -s localhost:30081/status
+{
+  "generatedAt": "2026-12-09T00:23:27Z",
+  "gateway": { "namespaces": ["default"], "nodePort": 30080, "idleTimeoutSeconds": 600, "discoveryIntervalSeconds": 15 },
+  "apps": [
+    { "name": "books", "namespace": "default", "host": "books.site.com", "port": 8000,
+      "state": "stopped", "readyReplicas": 0, "desiredReplicas": 0, … }
+  ]
+}</code></pre>
+<p>Now wake it up. This one scales a real Deployment:</p>
+<pre><code>curl -H 'Host: books.site.com' localhost:30080/</code></pre>
+<p>The first request just… waits. That's the gateway holding it while the pod boots. Watch the dashboard at <code>http://localhost:30081/</code> while you do this; it's the most satisfying part.</p>
+<h2>The full cycle</h2>
+<p><a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/test-scale.sh"><code>test-scale.sh</code></a> runs it end to end:</p>
+<pre><code>gateway/deploy/test-scale.sh [replicas] [requests] [concurrency]
+# defaults: 3 replicas, 300 requests, 20 in parallel</code></pre>
+<ol>
+<li>sets <code>gateway/replicas=N</code> on the Deployment;</li>
+<li>scales the app to 0 and waits for its pods to go away;</li>
+<li>sends one request through the gateway and times the wake-up;</li>
+<li>waits for all N replicas to be ready;</li>
+<li>fires the load in parallel and counts the status codes;</li>
+<li>reads each pod's access log to count how many requests it served.</li>
+</ol>
+<p>Override the target with environment variables:</p>
+<table>
+<thead><tr><th>Variable</th><th>Default</th></tr></thead>
+<tbody>
+<tr><td><code>APP</code></td><td><code>books</code></td></tr>
+<tr><td><code>NS</code></td><td><code>default</code></td></tr>
+<tr><td><code>HOST</code></td><td><code>books.site.com</code></td></tr>
+<tr><td><code>GATEWAY</code></td><td><code>http://localhost:30080</code></td></tr>
+<tr><td><code>ADMIN</code></td><td><code>http://localhost:30081</code></td></tr>
+<tr><td><code>WAKE_PATH</code></td><td><code>/healthz</code></td></tr>
+</tbody>
+</table>
+<p>It exits <code>0</code> when every replica got traffic, <code>1</code> on a failure, and <code>2</code> with a warning when some replicas were ready but never saw a request. If you get that <code>2</code>, check that <code>rbac.yaml</code> is applied and that the Service exposes the <code>gateway/port</code> port. <a href="troubleshooting.html">Troubleshooting</a> has more.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

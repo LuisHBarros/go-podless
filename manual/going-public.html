@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Going public · go-podless manual</title>
+<meta name="description" content="The gateway speaks plain HTTP. Put a TLS proxy in front of it, lock the admin port behind a password, and firewall the rest.">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="going-public">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Going public</p>
+<article>
+<h1>Going public</h1>
+<p class="lede">The gateway speaks plain HTTP. Put a TLS proxy in front of it, lock the admin port behind a password, and firewall the rest.</p>
+<p>The repository is set up for <a href="https://caddyserver.com/">Caddy</a> running in Docker on the same host. Caddy fetches certificates on its own, which is exactly the amount of TLS work anyone wants to do.</p>
+<h2>The Caddyfile</h2>
+<pre><code>books.site.com {
+    reverse_proxy host.docker.internal:30080
+}
+
+status.site.com {
+    basic_auth {
+        admin &lt;hash from: caddy hash-password&gt;
+    }
+    reverse_proxy host.docker.internal:30081
+}</code></pre>
+<p>One block per app hostname, all pointing at <code>30080</code>. The gateway sorts them out by <code>Host</code>. One more block for the dashboard, on <code>30081</code>, with <code>basic_auth</code>.</p>
+<p>Generate the password hash with <code>caddy hash-password</code> and paste the output in place of the placeholder.</p>
+<h2>Reaching the host from Docker</h2>
+<p>In the Caddy compose service, add:</p>
+<pre><code>extra_hosts: ["host.docker.internal:host-gateway"]</code></pre>
+<p>Without it, <code>host.docker.internal</code> doesn't resolve on Linux.</p>
+<h2>Close the doors</h2>
+<aside class="warn"><p><b>Block outside access to ports 30080 and 30081 in the host firewall</b>, so that only Caddy can reach them. The admin port has no authentication of its own, and 30080 would let anyone bypass TLS.</p></aside>
+<p>Between the apps and the gateway it's plain HTTP too. TLS ends at Caddy, by design.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

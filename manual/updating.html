@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Updating the gateway · go-podless manual</title>
+<meta name="description" content="Pull, run the deploy script, done. A few things are worth knowing about what happens during the restart.">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="updating">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Updating the gateway</p>
+<article>
+<h1>Updating the gateway</h1>
+<p class="lede">Pull, run the deploy script, done. A few things are worth knowing about what happens during the restart.</p>
+<pre><code>git pull
+gateway/deploy/deploy.sh v2</code></pre>
+<p>Use a new tag each time if you like to keep track; the script restarts the Deployment either way, because the same tag with a new image wouldn't trigger a rollout by itself. It also re-applies <code>rbac.yaml</code> and <code>gateway.yaml</code>, so permission changes in a new version come along for free.</p>
+<aside class="warn"><p>Updating by hand instead of with the script? Apply <code>rbac.yaml</code> before the new image. Newer versions watch Services and EndpointSlices, and without that permission the cache never syncs and the gateway exits.</p></aside>
+<h2>What happens during the restart</h2>
+<ul>
+<li><b>There's a short gap.</b> The gateway runs as a single replica with <code>strategy: Recreate</code>, so the old pod stops before the new one starts. While it's gone, every app behind it is unreachable.</li>
+<li><b>In-flight requests get to finish.</b> On <code>SIGTERM</code> both servers get 25 seconds to drain, inside the manifest's 30-second grace period.</li>
+<li><b>Running apps get a fresh idle timer.</b> Counters live in memory, so after a restart each running app gets a full <code>GATEWAY_IDLE_TIMEOUT</code> before it's put to sleep.</li>
+<li><b>Sleeping apps stay asleep</b> until someone asks for them.</li>
+</ul>
+<aside class="note"><p>Changed <code>GATEWAY_NAMESPACES</code>? Add the Role and RoleBinding for the new namespaces before you deploy, or the new pod won't get ready. See <a href="namespaces.html">More namespaces</a>.</p></aside>
+</article>
+</main>
+</div>
+</body>
+</html>
