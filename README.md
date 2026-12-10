@@ -40,6 +40,8 @@ gateway leaves it alone until it goes idle.
 
 The internals are described in [gateway/README.md](gateway/README.md), and the dashboard in
 [gateway-status/README.md](gateway-status/README.md).
+A [live demo of the dashboard](https://luishbarros.github.io/go-podless/) runs on mock data, with no
+cluster behind it.
 
 ## Quick start
 

@@ -74,13 +74,93 @@ export function staticSource(raw) {
   };
 }
 
+/** Random variation of ±k (a fraction) around v, for the demo. */
+const wobble = (v, k) => v * (1 + (Math.random() * 2 - 1) * k);
+const sumUsage = (pods) => pods.reduce((s, p) => ({ cpu: s.cpu + (p.usage?.cpu || 0), memory: s.memory + (p.usage?.memory || 0) }), { cpu: 0, memory: 0 });
+
+/**
+ * Moves one app of a demo frame forward to `now`. `shiftAtLoad` is how far the file's clock was
+ * behind the real one when it loaded; apps with traffic keep their last request this recent.
+ */
+function demoApp(a, { now, elapsed, idle, shiftAtLoad, shiftNow }) {
+  const busy = a.activeRequests > 0 || a.requestsPerSecond > 0;
+  if (a.idleShutdownInSeconds != null) {
+    // the countdown runs to 0 and starts again, as if a request had just arrived
+    const start = a.idleShutdownInSeconds, left = start - (elapsed % (start + 1));
+    a.idleShutdownInSeconds = left;
+    a.lastRequestAt = new Date(now - (idle - left) * 1000).toISOString();
+  } else if (a.lastRequestAt) {
+    a.lastRequestAt = new Date(Date.parse(a.lastRequestAt) + (busy ? shiftNow : shiftAtLoad)).toISOString();
+  }
+  if (busy && a.state === 'running') {
+    a.requestsPerSecond = Math.round(wobble(a.requestsPerSecond || 0, 0.15) * 10) / 10;
+    a.activeRequests = Math.max(0, Math.round(wobble(a.activeRequests, 0.5)));
+  }
+  for (const p of a.pods) {
+    if (p.usage) p.usage = { cpu: wobble(p.usage.cpu || 0, 0.1), memory: wobble(p.usage.memory || 0, 0.03) };
+  }
+  if (a.pods.some((p) => p.usage)) a.usage = sumUsage(a.pods);
+}
+
+/** One demo frame: the loaded file, normalized and moved forward to `now`. */
+function demoFrame(base, loadedAt, now) {
+  const st = normalize(base);
+  const shiftAtLoad = base.generatedAt ? loadedAt - Date.parse(base.generatedAt) : 0;
+  const ctx = {
+    now, elapsed: Math.floor((now - loadedAt) / 1000), idle: st.gateway.idleTimeoutSeconds,
+    shiftAtLoad, shiftNow: shiftAtLoad + (now - loadedAt),
+  };
+  st.generatedAt = new Date(now).toISOString();
+  for (const a of st.apps) demoApp(a, ctx);
+  return st;
+}
+
+/**
+ * Demo mode, for a copy of the page with no gateway behind it (GitHub Pages).
+ * Reads a /status file on the same origin once and replays it every intervalMs as if it were live:
+ * timestamps follow the clock, request rates and pod usage move a little, and idle-shutdown
+ * countdowns run and restart.
+ */
+export function demoSource(file, { intervalMs = 2000 } = {}) {
+  let timer = null, base = null, loadedAt = 0, onData = () => {}, onError = () => {};
+  const tick = async () => {
+    try {
+      if (!base) {
+        const r = await fetch(new URL(file, location.href), { cache: 'no-store' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        base = await r.json();
+        loadedAt = Date.now();
+      }
+      onData(demoFrame(base, loadedAt, Date.now()));
+    } catch (e) { onError(e); }
+  };
+  const run = () => { void tick(); timer = setInterval(tick, intervalMs); };
+  return {
+    kind: 'demo', label: 'Demo · mock data',
+    start(cb, errCb) {
+      onData = cb;
+      if (errCb) onError = errCb;
+      run();
+    },
+    pause() { clearInterval(timer); timer = null; },
+    resume() { if (!timer) run(); },
+    replay() { void tick(); },
+    stop() { this.pause(); },
+  };
+}
+
 /**
  * Picks the status URL: ?status=... in the URL, or <meta name="status-url" content="...">.
  * With neither, uses /status on the same origin.
+ * ?demo in the URL, or <meta name="status-mode" content="demo">, replays a file instead of polling a
+ * gateway (demoSource()): <meta name="status-url"> if the page has one, else status.example.json.
  */
 export function pickSource() {
-  let url = null;
-  try { url = new URLSearchParams(location.search).get('status'); } catch { /* no URL */ }
-  url = url || document.querySelector('meta[name="status-url"]')?.content || '';
-  return httpSource(url || '/status');
+  let url = null, demo = false;
+  try { const q = new URLSearchParams(location.search); url = q.get('status'); demo = q.has('demo'); } catch { /* no URL */ }
+  const meta = document.querySelector('meta[name="status-url"]')?.content || '';
+  demo = demo || document.querySelector('meta[name="status-mode"]')?.content === 'demo';
+  // the demo reads only files the page names itself, never a URL from the address bar
+  if (demo) return demoSource(meta || 'status.example.json');
+  return httpSource(url || meta || '/status');
 }
