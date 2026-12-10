@@ -30,6 +30,12 @@ button,.btn{border-color:light-dark(var(--edge),#5b6068);box-shadow:0 2px 0 ligh
 button:hover,.btn:hover{background:light-dark(#f4f5f6,#26292d)}
 button:active,.btn:active{transform:translateY(2px);box-shadow:none}
 .btn:focus-visible,button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--run);outline-offset:2px}
+/* language switcher: two joined buttons, the current language filled */
+.lang{display:inline-flex}
+.lang button{padding:0 12px;font-size:14px;letter-spacing:.02em}
+.lang button:first-child{border-radius:10px 0 0 10px}
+.lang button:last-child{border-radius:0 10px 10px 0;margin-left:-1.5px}
+.lang button[aria-pressed=true]{background:var(--ink);color:var(--card);cursor:default}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5em,1fr));gap:10px;margin:22px 0 14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .card span{display:block;font-size:14px;color:var(--mute)}
