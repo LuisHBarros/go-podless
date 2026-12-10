@@ -126,7 +126,7 @@
       "name": "photos",
       "namespace": "default",
       "host": "photos.site.com",
-      "description": "Galeria de photos com miniaturas (Django)",
+      "description": "Photo gallery with thumbnails (Django)",
       "port": 8000,
       "state": "running",
       "readyReplicas": 1,
