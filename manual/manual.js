@@ -86,14 +86,21 @@ const store = {
   get() { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } },
   set(v) { try { localStorage.setItem(STORAGE_KEY, v); } catch { /* private mode: this visit only */ } },
 };
-const known = (v) => LANGS.some(([code]) => code === v);
-const asked = new URLSearchParams(location.search).get('lang');
-if (known(asked)) {
+// Only one of LANGS' own codes ever reaches storage or the address bar: pick() hands back the
+// constant from the list, never the string it was given.
+const pick = (v) => LANGS.find(([code]) => code === v)?.[0] ?? null;
+const asked = pick(new URLSearchParams(location.search).get('lang'));
+if (asked) {
   store.set(asked);
   history.replaceState(null, '', location.pathname + location.hash);
 }
-const wanted = known(asked) ? asked : known(store.get()) ? store.get() : lang;
-if (wanted !== lang && current) location.replace(pageIn(wanted) + location.hash);
+const wanted = asked || pick(store.get()) || lang;
+if (wanted !== lang && current) {
+  // keep a #section only when this page has that section (the other language has the same ids)
+  let target = null;
+  try { target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch { /* bad %-escape */ }
+  location.replace(pageIn(wanted) + (target ? `#${target.id}` : ''));
+}
 
 const flat = CHAPTERS.flatMap(([, list]) => list).map(([slug, title]) => [slug, lang === 'en' ? title : TITLES_PT[slug] || title]);
 const at = flat.findIndex(([slug]) => slug === current);

@@ -12,20 +12,27 @@ export const LANGS = { en: 'English', 'pt-BR': 'Português (Brasil)' };
 const SHORT = { en: 'EN', 'pt-BR': 'PT' };
 const MANUAL = 'https://luishbarros.github.io/go-podless/manual/';
 
+// One of LANGS' own codes, or null. Hands back the constant, never the string it was given.
+const pick = (v) => Object.keys(LANGS).find((code) => code === v) ?? null;
+
 function saved() {
-  try { const v = localStorage.getItem(STORAGE_KEY); return v in LANGS ? v : null; } catch { return null; }
+  try { return pick(localStorage.getItem(STORAGE_KEY)); } catch { return null; }
 }
 function save(v) {
   try { localStorage.setItem(STORAGE_KEY, v); } catch { /* private mode: this visit only */ }
 }
 // ?lang=en or ?lang=pt-BR in a link wins over the saved choice, and replaces it
 function asked() {
-  try { const v = new URLSearchParams(location.search).get('lang'); if (v in LANGS) { save(v); return v; } } catch { /* no URL */ }
+  try {
+    const v = pick(new URLSearchParams(location.search).get('lang'));
+    if (v) { save(v); return v; }
+  } catch { /* no URL */ }
   return null;
 }
 const fromBrowser = () => (/^pt\b/i.test(navigator.language || '') ? 'pt-BR' : 'en');
 
-export let lang = asked() || saved() || fromBrowser();
+// current language; only mountSwitcher changes it
+let lang = asked() || saved() || fromBrowser();
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
