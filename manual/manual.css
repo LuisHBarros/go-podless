@@ -24,6 +24,7 @@ code,pre,kbd,.mono{font-family:"Geist Mono",ui-monospace,monospace}
 .brand{display:block;color:var(--ink);text-decoration:none;font-weight:600;font-size:20px;letter-spacing:-.01em;margin:0 6px 2px}
 .brand span{color:var(--mute);font-weight:400}
 .brand-sub{margin:0 6px 16px;color:var(--mute);font-size:14px}
+.side-demo{display:block;margin:-8px 6px 16px;font-size:14px;font-weight:500}
 .filter{width:100%;font:15px Geist,system-ui,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);
   background:var(--bg);color:var(--ink);margin-bottom:14px}
 .toc h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:18px 6px 6px;font-weight:500}
@@ -78,6 +79,7 @@ footer{margin-top:36px;color:var(--mute);font-size:14px}
   .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:14px 16px}
   .side-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .brand-sub{display:none}
+  .side-demo{margin:8px 0 0}
   .menu{display:inline-flex;align-items:center;font:500 15px Geist,system-ui,sans-serif;min-height:40px;padding:0 14px;
     border-radius:10px;border:1.5px solid var(--edge);background:var(--card);color:var(--ink);cursor:pointer}
   .side:not(.open) .toc-body{display:none}

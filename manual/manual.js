@@ -50,6 +50,7 @@ const toc = el('div', { className: 'toc', id: 'toc' });
 side.replaceChildren(
   el('div', { className: 'side-head' }, brand, menu),
   el('p', { className: 'brand-sub', textContent: 'Scale-to-zero for plain Kubernetes Deployments' }),
+  el('a', { className: 'side-demo', href: '../', textContent: 'Open the live demo →' }),
   el('div', { className: 'toc-body', id: 'toc-body' }, filter, toc),
 );
 document.body.prepend(el('a', { className: 'skip', href: '#main', textContent: 'Skip to the chapter' }));
@@ -106,7 +107,8 @@ const link = (i, cls, label) => {
 link(at - 1, 'prev', '← Previous');
 link(at + 1, 'next', 'Next →');
 const github = el('a', { href: 'https://github.com/LuisHBarros/go-podless', textContent: 'GitHub' });
-main.append(pager, el('footer', {}, 'go-podless is MIT licensed. Source on ', github, '.'));
+const demo = el('a', { href: '../', textContent: 'live demo' });
+main.append(pager, el('footer', {}, 'go-podless is MIT licensed. Source on ', github, ', ', demo, ' on mock data.'));
 
 // Keyboard
 addEventListener('keydown', (e) => {
