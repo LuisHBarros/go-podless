@@ -85,6 +85,7 @@ if (( USED >= REPLICAS )); then
   printf '\033[32mOK: %d replicas and the load reached all of them.\033[0m\n' "${REPLICAS}"
 else
   printf '\033[33mWARNING: %d replicas ready, but only %d received requests.\033[0m\n' "${REPLICAS}" "${USED}"
-  echo "The gateway reuses keep-alive connections to the Service, and kube-proxy balances per connection."
+  echo "The gateway spreads requests over the ready endpoints of the Service. Check that rbac.yaml was applied"
+  echo "(it needs services and endpointslices) and that the Service exposes the gateway/port port."
   exit 2
 fi

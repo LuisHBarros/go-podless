@@ -38,6 +38,7 @@ type app struct {
 	selector              labels.Selector
 	selectorKey           string
 	proxy                 *httputil.ReverseProxy
+	next                  atomic.Uint64 // round-robin position over the app's ready endpoints
 
 	mu          sync.Mutex
 	active      int64                      // requests in flight
@@ -167,6 +168,11 @@ func (g *gateway) newApp(d *appsv1.Deployment, host string, port int, sel labels
 		last:        time.Now(),
 	}
 	p := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: target})
+	director := p.Director
+	p.Director = func(r *http.Request) {
+		director(r)
+		r.URL.Host = g.upstream(a)
+	}
 	p.Transport = g.transport
 	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		if errors.Is(err, context.Canceled) {
@@ -293,6 +299,22 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.proxy.ServeHTTP(w, r)
+}
+
+// upstream picks where a request to the app goes. With ready endpoints in the
+// cache it takes the next one in round-robin order, so every replica gets its
+// share. Sending to the Service instead would pin the load to a few pods: the
+// gateway reuses keep-alive connections and kube-proxy balances per connection,
+// not per request. With no endpoint information it falls back to the Service.
+func (g *gateway) upstream(a *app) string {
+	if g.cache == nil {
+		return a.target
+	}
+	eps := g.cache.endpoints(a.namespace, a.name, a.port)
+	if len(eps) == 0 {
+		return a.target
+	}
+	return eps[(a.next.Add(1)-1)%uint64(len(eps))]
 }
 
 // cachedReady reports, from the cache, whether the app has a requested and ready replica.

@@ -20,7 +20,11 @@ rules:
     resources: ["deployments/scale"]
     verbs: ["get", "update"]
   - apiGroups: [""]
-    resources: ["pods"]
+    resources: ["pods", "services"]
+    verbs: ["get", "list", "watch"]
+  # The pods behind each Service, so requests are spread across ready replicas.
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["metrics.k8s.io"]
     resources: ["pods"]
