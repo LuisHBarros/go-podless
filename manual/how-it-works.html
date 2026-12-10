@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works · go-podless manual</title>
+<meta name="description" content="The whole idea fits on a napkin: route by hostname, scale up on the first request, scale down when it&#x27;s quiet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="how-it-works">
+<a class="skip" href="#main">Skip to the chapter</a>
+<div class="book">
+<nav class="side" aria-label="Manual">
+<div class="side-head"><a class="brand" href="index.html">go-podless <span>manual</span></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="toc-body">Contents</button></div>
+<p class="brand-sub">Scale-to-zero for plain Kubernetes Deployments</p>
+<div class="toc-body" id="toc-body">
+<input class="filter" id="filter" type="search" placeholder="Filter chapters  /" aria-label="Filter chapters">
+<div class="toc" id="toc"><noscript><a href="index.html">Contents</a></noscript></div>
+</div>
+</nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ How it works</p>
+<article>
+<h1>How it works</h1>
+<p class="lede">The whole idea fits on a napkin: route by hostname, scale up on the first request, scale down when it's quiet.</p>
+<h2>The life of a request</h2>
+<ol>
+<li><b>Discovery.</b> The gateway watches Deployments labeled <code>gateway=enabled</code> in the namespaces it's told about, and builds a routing table from their <code>gateway/host</code> and <code>gateway/port</code> annotations.</li>
+<li><b>Routing.</b> A request arrives on <code>:8080</code>. The gateway picks the app by the <code>Host</code> header, ignoring case and any port. An unknown host gets a <code>404</code>.</li>
+<li><b>Fast path.</b> If the app has a ready replica, the request goes straight to <code>&lt;name&gt;.&lt;namespace&gt;.svc.cluster.local:&lt;port&gt;</code>. Nothing on this path calls the Kubernetes API; everything comes from the watch cache.</li>
+<li><b>Wake-up.</b> If the app is at 0, the gateway scales it to <code>gateway/replicas</code> (default 1), waits until a replica is ready <em>and</em> the Service port accepts a TCP connection, then forwards the request. Requests that pile up meanwhile share that one scale call.</li>
+<li><b>Bedtime.</b> When an app has no requests in flight and no traffic for <code>GATEWAY_IDLE_TIMEOUT</code> (10 minutes by default), it's scaled back to 0.</li>
+</ol>
+<p>The app sees the original <code>Host</code> header, and bodies are streamed in both directions, never buffered. Upload a 2 GB file if you like.</p>
+<h2>The four states</h2>
+<p>Every app is always in one of these, and the dashboard colors them the same way:</p>
+<table>
+<thead><tr><th>State</th><th>Means</th></tr></thead>
+<tbody>
+<tr><td><span class="pill run">running</span></td><td>At least one replica is wanted and ready. Requests go straight through.</td></tr>
+<tr><td><span class="pill wake">waking</span></td><td>Replicas are wanted but none is ready yet. Requests are being held.</td></tr>
+<tr><td><span class="pill stop">stopping</span></td><td>Scaled to 0, but a pod is still up on its way out.</td></tr>
+<tr><td><span class="pill off">stopped</span></td><td>Zero wanted, zero ready. Sleeping, costing nothing.</td></tr>
+</tbody>
+</table>
+<h2>When things go wrong</h2>
+<table>
+<thead><tr><th>Status</th><th>When</th></tr></thead>
+<tbody>
+<tr><td><code>404</code></td><td>No app is registered for that hostname.</td></tr>
+<tr><td><code>503</code> + <code>Retry-After: 5</code></td><td>The app didn't become ready within <code>GATEWAY_WAKE_TIMEOUT</code> (1 minute by default).</td></tr>
+<tr><td><code>502</code></td><td>The app failed while the gateway was proxying to it.</td></tr>
+</tbody>
+</table>
+<h2>Hands off running apps</h2>
+<p>The gateway only ever scales apps that are <b>at 0</b>. If you <code>kubectl scale</code> a running app to 5 by hand, the gateway leaves it alone until it goes idle, then puts the whole thing to sleep. It never fights you over the replica count of a live app.</p>
+<aside class="note"><p>Want the gory details: the <code>down</code> flag, how the reaper avoids races with the watch, how requests per second are counted? They're in <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/README.md">gateway/README.md</a>.</p></aside>
+</article>
+<nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
+<footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
+</main>
+</div>
+</body>
+</html>

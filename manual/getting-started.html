@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started · go-podless manual</title>
+<meta name="description" content="One script takes you from a fresh clone to a gateway running in your cluster.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="getting-started">
+<a class="skip" href="#main">Skip to the chapter</a>
+<div class="book">
+<nav class="side" aria-label="Manual">
+<div class="side-head"><a class="brand" href="index.html">go-podless <span>manual</span></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="toc-body">Contents</button></div>
+<p class="brand-sub">Scale-to-zero for plain Kubernetes Deployments</p>
+<div class="toc-body" id="toc-body">
+<input class="filter" id="filter" type="search" placeholder="Filter chapters  /" aria-label="Filter chapters">
+<div class="toc" id="toc"><noscript><a href="index.html">Contents</a></noscript></div>
+</div>
+</nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Getting started</p>
+<article>
+<h1>Getting started</h1>
+<p class="lede">One script takes you from a fresh clone to a gateway running in your cluster.</p>
+<h2>What you need</h2>
+<ul>
+<li>A Kubernetes cluster that the deploy script knows how to load images into: <b>kind</b>, <b>minikube</b> or a <b>local k3s</b>.</li>
+<li><code>kubectl</code>, pointed at that cluster.</li>
+<li>Docker.</li>
+<li>Optional: <a href="https://github.com/kubernetes-sigs/metrics-server">metrics-server</a>. Without it you lose CPU and memory numbers on the dashboard, and nothing else.</li>
+</ul>
+<h2>Deploy the gateway</h2>
+<p>From the root of the repository:</p>
+<pre><code>gateway/deploy/deploy.sh          # optional image tag: gateway/deploy/deploy.sh v2</code></pre>
+<p>The script:</p>
+<ol>
+<li>builds <code>dev.local/gateway:&lt;tag&gt;</code> (default tag <code>v1</code>), which bundles the dashboard;</li>
+<li>loads that image into the cluster of your current <code>kubectl</code> context, because it isn't in any registry;</li>
+<li>applies <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/rbac.yaml"><code>rbac.yaml</code></a> and <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/gateway.yaml"><code>gateway.yaml</code></a>;</li>
+<li>restarts the Deployment, waits for the rollout, and prints the logs.</li>
+</ol>
+<p>When it's done you have a NodePort Service with two ports:</p>
+<table>
+<thead><tr><th>Port</th><th>What's on it</th></tr></thead>
+<tbody>
+<tr><td><code>30080</code></td><td>App traffic. Point your hostnames here.</td></tr>
+<tr><td><code>30081</code></td><td>The admin port: dashboard, <code>/status</code>, health checks.</td></tr>
+</tbody>
+</table>
+<p>Check that it's alive:</p>
+<pre><code>$ curl -s localhost:30081/readyz
+ok</code></pre>
+<aside class="warn"><p><b>The admin port has no authentication.</b> Don't expose 30080 or 30081 to the internet directly. <a href="going-public.html">Going public</a> shows how to put Caddy in front.</p></aside>
+<p>Next up: give it something to wake. That's <a href="registering-apps.html">Registering an app</a>.</p>
+</article>
+<nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
+<footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
+</main>
+</div>
+</body>
+</html>

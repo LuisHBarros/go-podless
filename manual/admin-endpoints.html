@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin endpoints · go-podless manual</title>
+<meta name="description" content="The admin port (:8081 in the container, 30081 on the node) is separate from app traffic, so no app path can ever collide with it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="admin-endpoints">
+<a class="skip" href="#main">Skip to the chapter</a>
+<div class="book">
+<nav class="side" aria-label="Manual">
+<div class="side-head"><a class="brand" href="index.html">go-podless <span>manual</span></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="toc-body">Contents</button></div>
+<p class="brand-sub">Scale-to-zero for plain Kubernetes Deployments</p>
+<div class="toc-body" id="toc-body">
+<input class="filter" id="filter" type="search" placeholder="Filter chapters  /" aria-label="Filter chapters">
+<div class="toc" id="toc"><noscript><a href="index.html">Contents</a></noscript></div>
+</div>
+</nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Admin endpoints</p>
+<article>
+<h1>Admin endpoints</h1>
+<p class="lede">The admin port (<code>:8081</code> in the container, <code>30081</code> on the node) is separate from app traffic, so no app path can ever collide with it.</p>
+<table>
+<thead><tr><th>Endpoint</th><th>Returns</th></tr></thead>
+<tbody>
+<tr><td><code>/</code></td><td><code>302</code> to <code>/ui/</code>, while the dashboard is turned on.</td></tr>
+<tr><td><code>/ui/</code></td><td>The dashboard, already pointed at <code>/status</code>. Served with <code>Cache-Control: no-cache</code>, so a redeploy is never hidden by your browser.</td></tr>
+<tr><td><code>/status</code></td><td>The state of every app as JSON. <code>GET</code> and <code>HEAD</code> only; anything else gets <code>405</code>.</td></tr>
+<tr><td><code>/healthz</code></td><td><code>200 ok</code> while the process runs. The liveness probe.</td></tr>
+<tr><td><code>/readyz</code></td><td><code>200 ok</code> once the Kubernetes cache has synced, <code>503</code> before. The readiness probe.</td></tr>
+</tbody>
+</table>
+<h2>/status in one breath</h2>
+<p>A <code>gateway</code> object with the watched namespaces and settings, then one entry per app: name, namespace, host, port, description, <code>state</code>, ready and desired replicas, requests in flight, requests per second (averaged over the last 10 completed seconds), the time of the last request, seconds until idle shutdown, pod limits, per-pod readiness and usage, and the app's total usage.</p>
+<p>A few fields worth knowing:</p>
+<ul>
+<li><code>idleShutdownInSeconds</code> is <code>null</code> while requests are in flight or the app is already at 0.</li>
+<li><code>lastRequestAt</code> is <code>null</code> if the app hasn't had a request since the gateway started.</li>
+<li><code>usage</code> fields are <code>null</code> until metrics-server reports the pod. CPU comes in millicores (<code>180m</code>), memory rounded up to Mi (<code>210Mi</code>).</li>
+</ul>
+<p>The full contract, with all four states, is <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/status.example.json"><code>status.example.json</code></a>, and every field is described in the <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/README.md#status-fields">dashboard README</a>.</p>
+<aside class="warn"><p>None of these endpoints has authentication. Keep the admin port behind a proxy with a password. See <a href="going-public.html">Going public</a>.</p></aside>
+</article>
+<nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
+<footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
+</main>
+</div>
+</body>
+</html>

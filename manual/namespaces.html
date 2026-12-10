@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>More namespaces · go-podless manual</title>
+<meta name="description" content="Out of the box the gateway watches default. Watching more takes two steps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="namespaces">
+<a class="skip" href="#main">Skip to the chapter</a>
+<div class="book">
+<nav class="side" aria-label="Manual">
+<div class="side-head"><a class="brand" href="index.html">go-podless <span>manual</span></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="toc-body">Contents</button></div>
+<p class="brand-sub">Scale-to-zero for plain Kubernetes Deployments</p>
+<div class="toc-body" id="toc-body">
+<input class="filter" id="filter" type="search" placeholder="Filter chapters  /" aria-label="Filter chapters">
+<div class="toc" id="toc"><noscript><a href="index.html">Contents</a></noscript></div>
+</div>
+</nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ More namespaces</p>
+<article>
+<h1>More namespaces</h1>
+<p class="lede">Out of the box the gateway watches <code>default</code>. Watching more takes two steps.</p>
+<h2>1. List them</h2>
+<p>Set <code>GATEWAY_NAMESPACES</code> in <code>gateway.yaml</code>:</p>
+<pre><code>- name: GATEWAY_NAMESPACES
+  value: "default,demos,tools"</code></pre>
+<p>Order matters a little: the dashboard draws one plate per namespace, in this order.</p>
+<h2>2. Give it permission there</h2>
+<p>For every namespace in the list, copy the <code>Role</code> and <code>RoleBinding</code> from <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/rbac.yaml"><code>rbac.yaml</code></a> and change <b>only</b> <code>metadata.namespace</code>. The binding's subject keeps pointing at the <code>gateway</code> ServiceAccount in <code>default</code>, where the gateway itself runs.</p>
+<p>The Role lets the gateway:</p>
+<ul>
+<li><code>get</code>, <code>list</code> and <code>watch</code> Deployments and Pods;</li>
+<li><code>get</code> and <code>update</code> <code>deployments/scale</code>;</li>
+<li><code>get</code> and <code>list</code> pod metrics from <code>metrics.k8s.io</code>.</li>
+</ul>
+<aside class="warn"><p>If any namespace is missing its Role, the cache never syncs, <code>/readyz</code> stays at <code>503</code>, and after one minute the gateway exits with <code>Kubernetes cache did not sync; check the RBAC in every namespace of GATEWAY_NAMESPACES</code>. It's telling you exactly what to fix.</p></aside>
+<p>Keep in mind that the Role can scale <em>any</em> Deployment in those namespaces, not only the labeled ones. Give the gateway namespaces where that's fine.</p>
+</article>
+<nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
+<footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
+</main>
+</div>
+</body>
+</html>

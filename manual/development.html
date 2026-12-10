@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hacking on it · go-podless manual</title>
+<meta name="description" content="It&#x27;s a few hundred lines of Go and a static web page. You can read the whole thing in an evening.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="development">
+<a class="skip" href="#main">Skip to the chapter</a>
+<div class="book">
+<nav class="side" aria-label="Manual">
+<div class="side-head"><a class="brand" href="index.html">go-podless <span>manual</span></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="toc-body">Contents</button></div>
+<p class="brand-sub">Scale-to-zero for plain Kubernetes Deployments</p>
+<div class="toc-body" id="toc-body">
+<input class="filter" id="filter" type="search" placeholder="Filter chapters  /" aria-label="Filter chapters">
+<div class="toc" id="toc"><noscript><a href="index.html">Contents</a></noscript></div>
+</div>
+</nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Hacking on it</p>
+<article>
+<h1>Hacking on it</h1>
+<p class="lede">It's a few hundred lines of Go and a static web page. You can read the whole thing in an evening.</p>
+<h2>Where things are</h2>
+<table>
+<thead><tr><th>Path</th><th>What's there</th></tr></thead>
+<tbody>
+<tr><td><code>gateway/main.go</code></td><td>Startup, the two HTTP servers, graceful shutdown.</td></tr>
+<tr><td><code>gateway/config.go</code></td><td>Environment variables and their defaults.</td></tr>
+<tr><td><code>gateway/cache.go</code></td><td>The informers: labeled Deployments and all Pods, per namespace.</td></tr>
+<tr><td><code>gateway/gateway.go</code></td><td>Routing table, proxying, wake-up and the idle reaper.</td></tr>
+<tr><td><code>gateway/status.go</code></td><td><code>/status</code> and the metrics-server cache.</td></tr>
+<tr><td><code>gateway/admin.go</code></td><td>The admin server and the dashboard handler.</td></tr>
+<tr><td><code>gateway/deploy/</code></td><td>Manifests, <code>deploy.sh</code> and <code>test-scale.sh</code>.</td></tr>
+<tr><td><code>gateway-status/</code></td><td>The dashboard: HTML, CSS and ES modules, no build step.</td></tr>
+</tbody>
+</table>
+<h2>Test</h2>
+<pre><code>cd gateway
+go vet ./... &amp;&amp; go test -race ./...</code></pre>
+<p>The tests use a fake clientset whose scale reactor marks replicas ready on its own, plus a local <code>httptest</code> backend standing in for the Services. They cover discovery, concurrent cold starts (20 parallel 1 MiB requests, exactly one scale call), the reaper, the fast path making zero API calls, and more.</p>
+<h2>Run it from your machine</h2>
+<pre><code>cd gateway
+KUBECONFIG=~/.kube/config go run .</code></pre>
+<p>Discovery, <code>/status</code> and the dashboard all work. Proxying doesn't, because <code>*.svc.cluster.local</code> only resolves inside the cluster.</p>
+<h2>Keep the contract in step</h2>
+<p><a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/status.example.json"><code>gateway-status/status.example.json</code></a> is the contract between the gateway and the dashboard. When you change the Go types in <code>status.go</code>, update it, then copy it to <code>gateway/testdata/</code>. <code>TestStatusMatchesExampleContract</code> fails if the example has a field Go doesn't know about.</p>
+<h2>Add something to the scene</h2>
+<p>Scene components live in <code>gateway-status/js/k8s.js</code> and are built from the primitives in <code>js/iso.js</code>. The <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/README.md#adding-a-scene-component">dashboard README</a> walks through it.</p>
+</article>
+<nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
+<footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
+</main>
+</div>
+</body>
+</html>

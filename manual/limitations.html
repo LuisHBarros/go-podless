@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limitations · go-podless manual</title>
+<meta name="description" content="go-podless is small on purpose. Here&#x27;s what that costs you, so nothing surprises you in production.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="manual.css">
+<script src="manual.js" defer></script>
+</head>
+<body data-page="limitations">
+<a class="skip" href="#main">Skip to the chapter</a>
+<div class="book">
+<nav class="side" aria-label="Manual">
+<div class="side-head"><a class="brand" href="index.html">go-podless <span>manual</span></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="toc-body">Contents</button></div>
+<p class="brand-sub">Scale-to-zero for plain Kubernetes Deployments</p>
+<div class="toc-body" id="toc-body">
+<input class="filter" id="filter" type="search" placeholder="Filter chapters  /" aria-label="Filter chapters">
+<div class="toc" id="toc"><noscript><a href="index.html">Contents</a></noscript></div>
+</div>
+</nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Limitations</p>
+<article>
+<h1>Limitations</h1>
+<p class="lede">go-podless is small on purpose. Here's what that costs you, so nothing surprises you in production.</p>
+<h2>One replica only</h2>
+<p>Counters and state live in memory, so the gateway runs as exactly one replica with <code>strategy: Recreate</code>. When it's down, every app behind it is unreachable. After a restart, each running app gets a full idle timeout before shutdown.</p>
+<h2>Every request counts as traffic</h2>
+<p>Bots, crawlers and uptime checks all keep apps awake. If you point an uptime monitor at an app every minute, that app will never sleep. Point it at the gateway's <code>/healthz</code> instead.</p>
+<h2>Uneven load across replicas</h2>
+<p>The gateway reuses keep-alive connections to the Service, and kube-proxy balances per connection, not per request. Wake an app with three replicas and they may not all get traffic. <code>test-scale.sh</code> checks for exactly this and exits with <code>2</code> when it happens.</p>
+<h2>Broad scaling permission</h2>
+<p>The Role can scale any Deployment in the watched namespaces, not just the ones with the label.</p>
+<h2>Plain HTTP to the apps</h2>
+<p>The gateway talks to apps over plain HTTP inside the cluster. TLS ends at the edge proxy.</p>
+<h2>Cold starts are real</h2>
+<p>The first request after a nap waits for the pod to boot. For a small Go service that's quick; for a JVM app with a big heap, budget accordingly and raise <code>GATEWAY_WAKE_TIMEOUT</code> if you need to.</p>
+</article>
+<nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
+<footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
+</main>
+</div>
+</body>
+</html>
