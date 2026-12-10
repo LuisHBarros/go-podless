@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solução de problemas · manual do go-podless</title>
+<meta name="description" content="Quase todo problema aparece em um de três lugares: o código de status, o kubectl logs deploy/gateway ou o /status. Comece por eles.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/troubleshooting.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/troubleshooting.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/troubleshooting.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="troubleshooting">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Solução de problemas</p>
+<article>
+<h1>Solução de problemas</h1>
+<p class="lede">Quase todo problema aparece em um de três lugares: o código de status, o <code>kubectl logs deploy/gateway</code> ou o <code>/status</code>. Comece por eles.</p>
+<h2>Toda requisição recebe 404</h2>
+<p>O gateway não conhece esse hostname. Confira se:</p>
+<ul>
+<li>o Deployment tem o label <code>gateway=enabled</code>;</li>
+<li>ele tem <code>gateway/host</code> e <code>gateway/port</code>, e o log não tem nenhum aviso "ignored" sobre ele;</li>
+<li>ele está num namespace listado em <code>GATEWAY_NAMESPACES</code>;</li>
+<li>o cabeçalho <code>Host</code> da requisição bate de verdade. Com curl e a NodePort, passe <code>-H 'Host: books.site.com'</code>.</li>
+</ul>
+<p><code>curl -s localhost:30081/status</code> lista todos os apps que o gateway registrou.</p>
+<h2>A primeira requisição recebe 503</h2>
+<p>O app não ficou pronto dentro de <code>GATEWAY_WAKE_TIMEOUT</code>. O log diz <code>did not wake up</code>. Olhe os pods do app: uma imagem que não baixa, um crash loop, uma readinessProbe que nunca passa, ou um Service cuja porta ou selector não bate. Se o app só demora para subir, aumente o tempo.</p>
+<h2>As requisições recebem 502</h2>
+<p>O app foi alcançado, mas falhou no meio da requisição. O gateway registra <code>proxy:</code> com o erro. O problema é do app, não do gateway; veja os logs dele.</p>
+<h2>O gateway nunca fica pronto e depois sai</h2>
+<p>O <code>/readyz</code> fica em <code>503</code> e, depois de um minuto, o log diz <code>Kubernetes cache did not sync; check the RBAC in every namespace of GATEWAY_NAMESPACES</code>. Algum namespace da lista está sem a Role ou o RoleBinding, ou tem uma Role antiga sem <code>services</code> e <code>endpointslices</code>. Veja <a href="namespaces.html">Mais namespaces</a>.</p>
+<h2>Um app nunca dorme</h2>
+<p>Alguma coisa continua chamando o app. Acompanhe <code>requestsPerSecond</code> e <code>lastRequestAt</code> no <code>/status</code>. Checagens de uptime e crawlers são os suspeitos de sempre. Lembre também que o gateway só conta tempo ocioso com zero requisições em andamento, então uma única requisição longa, como um stream ou um WebSocket, mantém o app de pé enquanto durar.</p>
+<h2>Só uma réplica recebe o tráfego</h2>
+<p>O gateway distribui as requisições entre os pods prontos que encontra nas EndpointSlices do Service. Se não conseguir vê-los, toda requisição vai para o endereço do Service, e o kube-proxy pode mandar todas para o mesmo pod. Confira se:</p>
+<ul>
+<li>o <code>rbac.yaml</code> atual está aplicado nesse namespace: ele precisa de <code>services</code> e <code>endpointslices</code>;</li>
+<li>o Service tem uma porta cujo número é a <code>gateway/port</code> do app.</li>
+</ul>
+<p>O <code>test-scale.sh</code> confere isso para você e sai com <code>2</code> quando uma réplica pronta não recebeu nada.</p>
+<h2>Um app que escalei na mão não é tocado</h2>
+<p>É de propósito. O gateway só escala apps que estão em 0, e deixa um app rodando em paz até ficar ocioso.</p>
+<h2>O dashboard não mostra CPU nem memória</h2>
+<p>O metrics-server não está instalado, ou ainda não informou esse pod. O gateway registra <code>metrics for &lt;namespace&gt; unavailable</code> uma vez para cada erro diferente. Todo o resto funciona sem ele.</p>
+<h2>O deploy.sh diz que não sabe carregar a imagem</h2>
+<p>Ele reconhece o kind (contextos chamados <code>kind-*</code>), o <code>minikube</code> e um binário <code>k3s</code> local. Para qualquer outro cluster, envie a imagem para um registry você mesmo e aponte o <code>gateway.yaml</code> para ela.</p>
+<h2>O dashboard parece desatualizado depois de um redeploy</h2>
+<p>Não deveria: todo arquivo do dashboard é servido com <code>Cache-Control: no-cache</code>. Confira se o pod novo está mesmo rodando com <code>kubectl rollout status deploy/gateway</code>.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

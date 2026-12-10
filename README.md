@@ -46,6 +46,9 @@ A [live demo of the dashboard](https://luishbarros.github.io/go-podless/) runs o
 cluster behind it.
 The [manual](https://luishbarros.github.io/go-podless/manual/) covers setup, configuration and
 troubleshooting chapter by chapter.
+Both the demo and the manual come in English and Portuguese
+([manual em português](https://luishbarros.github.io/go-podless/manual/pt-br/)); the EN | PT switch
+remembers the choice.
 
 ## Quick start
 

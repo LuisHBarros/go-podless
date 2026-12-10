@@ -1,6 +1,7 @@
 // Languages of the dashboard. The choice is kept in localStorage under the same key as the manual's
 // (manual/manual.js), so on GitHub Pages, where both share an origin, picking a language in one
-// carries over to the other. With no choice saved, a browser set to Portuguese gets Portuguese.
+// carries over to the other. ?lang= in the address wins; with no choice saved, a browser set to
+// Portuguese gets Portuguese.
 //
 // Static text in index.html carries data-i18n (text), data-i18n-html (markup) or
 // data-i18n-aria (aria-label) with a key from the tables below; app.js calls t() for the rest.
@@ -14,9 +15,17 @@ const MANUAL = 'https://luishbarros.github.io/go-podless/manual/';
 function saved() {
   try { const v = localStorage.getItem(STORAGE_KEY); return v in LANGS ? v : null; } catch { return null; }
 }
+function save(v) {
+  try { localStorage.setItem(STORAGE_KEY, v); } catch { /* private mode: this visit only */ }
+}
+// ?lang=en or ?lang=pt-BR in a link wins over the saved choice, and replaces it
+function asked() {
+  try { const v = new URLSearchParams(location.search).get('lang'); if (v in LANGS) { save(v); return v; } } catch { /* no URL */ }
+  return null;
+}
 const fromBrowser = () => (/^pt\b/i.test(navigator.language || '') ? 'pt-BR' : 'en');
 
-export let lang = saved() || fromBrowser();
+export let lang = asked() || saved() || fromBrowser();
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -277,7 +286,7 @@ const ptBR = {
   'try.intro': 'Cole a saída de <code>curl localhost:8081/status</code> para ver a cena com os seus apps. A consulta ao vivo para enquanto o JSON colado estiver na tela.',
   'try.label': 'JSON do /status',
   'try.apply': 'Mostrar este JSON',
-  'try.back': 'Voltar ao ao vivo',
+  'try.back': 'Voltar aos dados ao vivo',
   'try.showing': 'Mostrando o JSON colado.',
   'try.invalid': ({ msg }) => `JSON inválido: ${msg}`,
 };
@@ -321,7 +330,7 @@ export function mountSwitcher(box, onChange) {
     b.addEventListener('click', () => {
       if (code === lang) return;
       lang = code;
-      try { localStorage.setItem(STORAGE_KEY, code); } catch { /* private mode: this visit only */ }
+      save(code);
       sync();
       onChange(code);
     });

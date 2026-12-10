@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primeiros passos · manual do go-podless</title>
+<meta name="description" content="Um script leva você de um clone novinho até um gateway rodando no seu cluster.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/getting-started.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/getting-started.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/getting-started.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="getting-started">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Primeiros passos</p>
+<article>
+<h1>Primeiros passos</h1>
+<p class="lede">Um script leva você de um clone novinho até um gateway rodando no seu cluster.</p>
+<h2>O que você precisa</h2>
+<ul>
+<li>Um cluster Kubernetes em que o script de deploy saiba carregar imagens: <b>kind</b>, <b>minikube</b> ou um <b>k3s local</b>.</li>
+<li><code>kubectl</code>, apontado para esse cluster.</li>
+<li>Docker.</li>
+<li>Opcional: <a href="https://github.com/kubernetes-sigs/metrics-server">metrics-server</a>. Sem ele você perde os números de CPU e memória no dashboard, e mais nada.</li>
+</ul>
+<h2>Faça o deploy do gateway</h2>
+<p>Na raiz do repositório:</p>
+<pre><code>gateway/deploy/deploy.sh          # tag da imagem opcional: gateway/deploy/deploy.sh v2</code></pre>
+<p>O script:</p>
+<ol>
+<li>gera <code>dev.local/gateway:&lt;tag&gt;</code> (tag padrão <code>v1</code>), que já inclui o dashboard;</li>
+<li>carrega essa imagem no cluster do seu contexto atual do <code>kubectl</code>, porque ela não está em nenhum registry;</li>
+<li>aplica o <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/rbac.yaml"><code>rbac.yaml</code></a> e o <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/gateway.yaml"><code>gateway.yaml</code></a>;</li>
+<li>reinicia o Deployment, espera o rollout e mostra os logs.</li>
+</ol>
+<p>Quando termina, você tem um Service NodePort com duas portas:</p>
+<table>
+<thead><tr><th>Porta</th><th>O que tem nela</th></tr></thead>
+<tbody>
+<tr><td><code>30080</code></td><td>Tráfego dos apps. Aponte seus hostnames para cá.</td></tr>
+<tr><td><code>30081</code></td><td>A porta de administração: dashboard, <code>/status</code>, health checks.</td></tr>
+</tbody>
+</table>
+<p>Confira se está vivo:</p>
+<pre><code>$ curl -s localhost:30081/readyz
+ok</code></pre>
+<aside class="warn"><p><b>A porta de administração não tem autenticação.</b> Não exponha a 30080 nem a 30081 direto para a internet. <a href="going-public.html">Indo para a internet</a> mostra como colocar o Caddy na frente.</p></aside>
+<p>Próximo passo: dar a ele algo para acordar. Isso é o <a href="registering-apps.html">Registrando um app</a>.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

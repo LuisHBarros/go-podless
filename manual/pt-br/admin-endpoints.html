@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Endpoints de administração · manual do go-podless</title>
+<meta name="description" content="A porta de administração (:8081 no contêiner, 30081 no nó) é separada do tráfego dos apps, então nenhum caminho de app consegue colidir com ela.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/admin-endpoints.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/admin-endpoints.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/admin-endpoints.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="admin-endpoints">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Endpoints de administração</p>
+<article>
+<h1>Endpoints de administração</h1>
+<p class="lede">A porta de administração (<code>:8081</code> no contêiner, <code>30081</code> no nó) é separada do tráfego dos apps, então nenhum caminho de app consegue colidir com ela.</p>
+<table>
+<thead><tr><th>Endpoint</th><th>Retorna</th></tr></thead>
+<tbody>
+<tr><td><code>/</code></td><td><code>302</code> para <code>/ui/</code>, enquanto o dashboard estiver ligado.</td></tr>
+<tr><td><code>/ui/</code></td><td>O dashboard, já apontado para o <code>/status</code>. Servido com <code>Cache-Control: no-cache</code>, então o navegador nunca esconde um redeploy.</td></tr>
+<tr><td><code>/status</code></td><td>O estado de todos os apps em JSON. Só <code>GET</code> e <code>HEAD</code>; qualquer outro método recebe <code>405</code>.</td></tr>
+<tr><td><code>/healthz</code></td><td><code>200 ok</code> enquanto o processo roda. A liveness probe.</td></tr>
+<tr><td><code>/readyz</code></td><td><code>200 ok</code> depois que o cache do Kubernetes sincronizou, <code>503</code> antes disso. A readiness probe.</td></tr>
+</tbody>
+</table>
+<h2>O /status num fôlego só</h2>
+<p>Um objeto <code>gateway</code> com os namespaces observados e as configurações, e depois uma entrada por app: nome, namespace, host, porta, descrição, <code>state</code>, réplicas prontas e desejadas, requisições em andamento, requisições por segundo (na média dos últimos 10 segundos completos), o horário da última requisição, os segundos até o desligamento por ociosidade, os limites do pod, a prontidão e o uso de cada pod, e o uso total do app.</p>
+<p>Alguns campos que vale conhecer:</p>
+<ul>
+<li><code>idleShutdownInSeconds</code> é <code>null</code> enquanto há requisições em andamento ou o app já está em 0.</li>
+<li><code>lastRequestAt</code> é <code>null</code> se o app não recebeu nenhuma requisição desde que o gateway subiu.</li>
+<li>Os campos <code>usage</code> ficam <code>null</code> até o metrics-server informar o pod. A CPU vem em milicores (<code>180m</code>) e a memória arredondada para cima em Mi (<code>210Mi</code>).</li>
+</ul>
+<p>O contrato completo, com os quatro estados, é o <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/status.example.json"><code>status.example.json</code></a>, e cada campo está descrito no <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/README.md#status-fields">README do dashboard</a> (em inglês).</p>
+<aside class="warn"><p>Nenhum desses endpoints tem autenticação. Mantenha a porta de administração atrás de um proxy com senha. Veja <a href="going-public.html">Indo para a internet</a>.</p></aside>
+</article>
+</main>
+</div>
+</body>
+</html>

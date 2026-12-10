@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hacking on it · go-podless manual</title>
 <meta name="description" content="It&#x27;s a few hundred lines of Go and a static web page. You can read the whole thing in an evening.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/development.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/development.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/development.html">
 <link rel="stylesheet" href="manual.css">
 <script src="manual.js" defer></script>
 </head>
@@ -27,7 +30,8 @@
 <tr><td><code>gateway/status.go</code></td><td><code>/status</code> and the metrics-server cache.</td></tr>
 <tr><td><code>gateway/admin.go</code></td><td>The admin server and the dashboard handler.</td></tr>
 <tr><td><code>gateway/deploy/</code></td><td>Manifests, <code>deploy.sh</code> and <code>test-scale.sh</code>.</td></tr>
-<tr><td><code>gateway-status/</code></td><td>The dashboard: HTML, CSS and ES modules, no build step.</td></tr>
+<tr><td><code>gateway-status/</code></td><td>The dashboard: HTML, CSS and ES modules, no build step. Its English and Portuguese text lives in <code>js/i18n.js</code>.</td></tr>
+<tr><td><code>manual/</code></td><td>This manual: static HTML, English in the folder and Portuguese in <code>manual/pt-br/</code>.</td></tr>
 </tbody>
 </table>
 <h2>Test</h2>

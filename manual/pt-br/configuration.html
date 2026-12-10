@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuração · manual do go-podless</title>
+<meta name="description" content="Tudo é variável de ambiente no contêiner do gateway, e todas são opcionais. Os padrões são sensatos; a maioria das pessoas muda o tempo de ociosidade e mais nada.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/configuration.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/configuration.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/configuration.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="configuration">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Configuração</p>
+<article>
+<h1>Configuração</h1>
+<p class="lede">Tudo é variável de ambiente no contêiner do gateway, e todas são opcionais. Os padrões são sensatos; a maioria das pessoas muda o tempo de ociosidade e mais nada.</p>
+<table>
+<thead><tr><th>Variável</th><th>Padrão</th><th>O que faz</th></tr></thead>
+<tbody>
+<tr><td><code>GATEWAY_NAMESPACES</code></td><td><code>default</code></td><td>Namespaces a observar, separados por vírgula. Cada um precisa de RBAC; veja <a href="namespaces.html">Mais namespaces</a>.</td></tr>
+<tr><td><code>GATEWAY_IDLE_TIMEOUT</code></td><td><code>10m</code></td><td>Tempo sem requisições até um app ser escalado para 0.</td></tr>
+<tr><td><code>GATEWAY_WAKE_TIMEOUT</code></td><td><code>1m</code></td><td>Quanto tempo uma requisição espera pelo app antes de desistir com <code>503</code>.</td></tr>
+<tr><td><code>GATEWAY_REAP_INTERVAL</code></td><td><code>30s</code></td><td>De quanto em quanto tempo os apps ociosos são verificados.</td></tr>
+<tr><td><code>GATEWAY_DISCOVERY_INTERVAL</code></td><td><code>15s</code></td><td>Resync dos informers. As mudanças chegam na hora pelo watch de qualquer forma.</td></tr>
+<tr><td><code>GATEWAY_METRICS_TTL</code></td><td><code>10s</code></td><td>Por quanto tempo os dados do metrics-server ficam em cache, por namespace.</td></tr>
+<tr><td><code>GATEWAY_ADDR</code></td><td><code>:8080</code></td><td>Listener do tráfego dos apps.</td></tr>
+<tr><td><code>GATEWAY_ADMIN_ADDR</code></td><td><code>:8081</code></td><td>Listener de administração.</td></tr>
+<tr><td><code>GATEWAY_NODE_PORT</code></td><td><code>30080</code></td><td>Só aparece no <code>/status</code>. Não muda nenhuma porta.</td></tr>
+<tr><td><code>GATEWAY_UI_DIR</code></td><td><code>/ui</code></td><td>Pasta do dashboard. Deixe vazia para desligar o <code>/ui/</code> e o redirecionamento de <code>/</code>.</td></tr>
+<tr><td><code>GATEWAY_CORS_ORIGIN</code></td><td><i>não definida</i></td><td><code>Access-Control-Allow-Origin</code> para o <code>/status</code>, para um dashboard hospedado em outro lugar.</td></tr>
+<tr><td><code>KUBECONFIG</code></td><td><i>não definida</i></td><td>Usa este kubeconfig em vez da ServiceAccount de dentro do cluster.</td></tr>
+</tbody>
+</table>
+<h2>Durações</h2>
+<p>As durações usam a sintaxe do Go (<code>30s</code>, <code>10m</code>, <code>1h30m</code>) e precisam ser positivas. Um valor inválido para o gateway na inicialização, com uma mensagem dizendo qual variável está errada. É de propósito: um erro de digitação nunca deve virar, em silêncio, "nunca dormir".</p>
+<h2>Onde definir</h2>
+<p>No <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/gateway.yaml"><code>gateway.yaml</code></a>, no <code>env</code> do contêiner. O manifesto já define <code>GATEWAY_NAMESPACES</code>, <code>GATEWAY_IDLE_TIMEOUT</code>, <code>GATEWAY_WAKE_TIMEOUT</code> e <code>GATEWAY_NODE_PORT</code>, então dá para ver o formato.</p>
+<aside class="note"><p><code>kubectl set env deploy/gateway …</code> serve para um teste rápido, mas o próximo <code>deploy.sh</code> reaplica o <code>gateway.yaml</code> e traz de volta os valores do manifesto. Faça as mudanças permanentes no arquivo.</p></aside>
+<h2>Escolhendo o tempo de ociosidade</h2>
+<p>Tempos curtos economizam mais memória, mas fazem mais gente esperar uma partida a frio. Dez minutos cobrem alguém que está clicando pelo app e sai para pegar um café. Se o app demora para subir, aumente; se é uma demo que ninguém toca, diminua. Só lembre que <a href="limitations.html">toda requisição conta</a>, inclusive as de bots.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

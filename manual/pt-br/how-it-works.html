@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Como funciona · manual do go-podless</title>
+<meta name="description" content="A ideia toda cabe num guardanapo: rotear pelo hostname, escalar para cima na primeira requisição, escalar para baixo quando fica tudo quieto.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/how-it-works.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/how-it-works.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/how-it-works.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="how-it-works">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Como funciona</p>
+<article>
+<h1>Como funciona</h1>
+<p class="lede">A ideia toda cabe num guardanapo: rotear pelo hostname, escalar para cima na primeira requisição, escalar para baixo quando fica tudo quieto.</p>
+<h2>A vida de uma requisição</h2>
+<ol>
+<li><b>Descoberta.</b> O gateway observa os Deployments com o label <code>gateway=enabled</code> nos namespaces que mandaram ele observar, e monta uma tabela de rotas com as annotations <code>gateway/host</code> e <code>gateway/port</code>.</li>
+<li><b>Roteamento.</b> Uma requisição chega na <code>:8080</code>. O gateway escolhe o app pelo cabeçalho <code>Host</code>, sem diferenciar maiúsculas e ignorando a porta. Um host desconhecido recebe <code>404</code>.</li>
+<li><b>Caminho rápido.</b> Se o app tem uma réplica pronta, a requisição vai direto para um pod pronto. O gateway lê os pods por trás do Service nas EndpointSlices dele e usa um de cada vez, então toda réplica recebe a sua parte. Se não tiver informação de endpoints, ele usa <code>&lt;name&gt;.&lt;namespace&gt;.svc.cluster.local:&lt;port&gt;</code>. Nada nesse caminho chama a API do Kubernetes; tudo vem do cache do watch.</li>
+<li><b>Despertar.</b> Se o app está em 0, o gateway escala para <code>gateway/replicas</code> (1 por padrão), espera até uma réplica ficar pronta <em>e</em> a porta do Service aceitar uma conexão TCP, e então encaminha a requisição. As requisições que se acumulam nesse meio-tempo compartilham essa única chamada de scale.</li>
+<li><b>Hora de dormir.</b> Quando um app fica sem requisições em andamento e sem tráfego por <code>GATEWAY_IDLE_TIMEOUT</code> (10 minutos por padrão), ele volta para 0.</li>
+</ol>
+<p>O app recebe o cabeçalho <code>Host</code> original, e os corpos são transmitidos nos dois sentidos, nunca guardados em buffer. Pode mandar um arquivo de 2 GB se quiser.</p>
+<h2>Os quatro estados</h2>
+<p>Todo app está sempre em um destes, e o dashboard usa as mesmas cores:</p>
+<table>
+<thead><tr><th>Estado</th><th>Significa</th></tr></thead>
+<tbody>
+<tr><td><span class="pill run">rodando</span> <code>running</code></td><td>Pelo menos uma réplica é desejada e está pronta. As requisições passam direto.</td></tr>
+<tr><td><span class="pill wake">acordando</span> <code>waking</code></td><td>Há réplicas desejadas, mas nenhuma está pronta ainda. As requisições estão sendo seguradas.</td></tr>
+<tr><td><span class="pill stop">parando</span> <code>stopping</code></td><td>Escalado para 0, mas ainda há um pod de pé, a caminho da saída.</td></tr>
+<tr><td><span class="pill off">parado</span> <code>stopped</code></td><td>Zero desejadas, zero prontas. Dormindo, sem custar nada.</td></tr>
+</tbody>
+</table>
+<h2>Quando algo dá errado</h2>
+<table>
+<thead><tr><th>Status</th><th>Quando</th></tr></thead>
+<tbody>
+<tr><td><code>404</code></td><td>Nenhum app está registrado para esse hostname.</td></tr>
+<tr><td><code>503</code> + <code>Retry-After: 5</code></td><td>O app não ficou pronto dentro de <code>GATEWAY_WAKE_TIMEOUT</code> (1 minuto por padrão).</td></tr>
+<tr><td><code>502</code></td><td>O app falhou enquanto o gateway fazia o proxy para ele.</td></tr>
+</tbody>
+</table>
+<h2>Não mexe em app rodando</h2>
+<p>O gateway só escala apps que estão <b>em 0</b>. Se você der <code>kubectl scale</code> num app rodando para 5 na mão, o gateway deixa ele em paz até ficar ocioso, e aí coloca tudo para dormir. Ele nunca briga com você pelo número de réplicas de um app no ar.</p>
+<aside class="note"><p>Quer os detalhes cabeludos: a flag <code>down</code>, como o reaper evita corridas com o watch, como um pod é escolhido para cada requisição? Estão no <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/README.md">gateway/README.md</a> (em inglês).</p></aside>
+</article>
+</main>
+</div>
+</body>
+</html>
