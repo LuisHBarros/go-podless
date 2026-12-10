@@ -5,23 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Admin endpoints · go-podless manual</title>
 <meta name="description" content="The admin port (:8081 in the container, 30081 on the node) is separate from app traffic, so no app path can ever collide with it.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="manual.css">
 <script src="manual.js" defer></script>
 </head>
 <body data-page="admin-endpoints">
-<a class="skip" href="#main">Skip to the chapter</a>
 <div class="book">
-<nav class="side" aria-label="Manual">
-<div class="side-head"><a class="brand" href="index.html">go-podless <span>manual</span></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="toc-body">Contents</button></div>
-<p class="brand-sub">Scale-to-zero for plain Kubernetes Deployments</p>
-<div class="toc-body" id="toc-body">
-<input class="filter" id="filter" type="search" placeholder="Filter chapters  /" aria-label="Filter chapters">
-<div class="toc" id="toc"><noscript><a href="index.html">Contents</a></noscript></div>
-</div>
-</nav>
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
 <main id="main">
 <p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Admin endpoints</p>
 <article>
@@ -48,8 +37,6 @@
 <p>The full contract, with all four states, is <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/status.example.json"><code>status.example.json</code></a>, and every field is described in the <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/README.md#status-fields">dashboard README</a>.</p>
 <aside class="warn"><p>None of these endpoints has authentication. Keep the admin port behind a proxy with a password. See <a href="going-public.html">Going public</a>.</p></aside>
 </article>
-<nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
-<footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
 </main>
 </div>
 </body>

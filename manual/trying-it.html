@@ -5,23 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Taking it for a spin · go-podless manual</title>
 <meta name="description" content="Poke it with curl, then let the test script run the whole sleep-wake-load cycle for you.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="manual.css">
 <script src="manual.js" defer></script>
 </head>
 <body data-page="trying-it">
-<a class="skip" href="#main">Skip to the chapter</a>
 <div class="book">
-<nav class="side" aria-label="Manual">
-<div class="side-head"><a class="brand" href="index.html">go-podless <span>manual</span></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="toc-body">Contents</button></div>
-<p class="brand-sub">Scale-to-zero for plain Kubernetes Deployments</p>
-<div class="toc-body" id="toc-body">
-<input class="filter" id="filter" type="search" placeholder="Filter chapters  /" aria-label="Filter chapters">
-<div class="toc" id="toc"><noscript><a href="index.html">Contents</a></noscript></div>
-</div>
-</nav>
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
 <main id="main">
 <p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Taking it for a spin</p>
 <article>
@@ -71,8 +60,6 @@ $ curl -s localhost:30081/status
 </table>
 <p>It exits <code>0</code> when every replica got traffic, <code>1</code> on a failure, and <code>2</code> with a warning when some replicas were ready but never saw a request. If you get that <code>2</code>, check that <code>rbac.yaml</code> is applied and that the Service exposes the <code>gateway/port</code> port. <a href="troubleshooting.html">Troubleshooting</a> has more.</p>
 </article>
-<nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
-<footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
 </main>
 </div>
 </body>

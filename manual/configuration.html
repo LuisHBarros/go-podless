@@ -5,23 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Configuration · go-podless manual</title>
 <meta name="description" content="Everything is an environment variable on the gateway container, and every one of them is optional. The defaults are sane; most people change the idle timeout and nothing else.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="manual.css">
 <script src="manual.js" defer></script>
 </head>
 <body data-page="configuration">
-<a class="skip" href="#main">Skip to the chapter</a>
 <div class="book">
-<nav class="side" aria-label="Manual">
-<div class="side-head"><a class="brand" href="index.html">go-podless <span>manual</span></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="toc-body">Contents</button></div>
-<p class="brand-sub">Scale-to-zero for plain Kubernetes Deployments</p>
-<div class="toc-body" id="toc-body">
-<input class="filter" id="filter" type="search" placeholder="Filter chapters  /" aria-label="Filter chapters">
-<div class="toc" id="toc"><noscript><a href="index.html">Contents</a></noscript></div>
-</div>
-</nav>
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
 <main id="main">
 <p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Configuration</p>
 <article>
@@ -52,8 +41,6 @@
 <h2>Picking an idle timeout</h2>
 <p>Short timeouts save more memory but make more people wait for a cold start. Ten minutes covers someone clicking around an app and leaving for coffee. If an app takes a long time to boot, go longer; if it's a demo nobody touches, go shorter. Just remember that <a href="limitations.html">every request counts</a>, bots included.</p>
 </article>
-<nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
-<footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
 </main>
 </div>
 </body>

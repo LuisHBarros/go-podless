@@ -5,23 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cheat sheet · go-podless manual</title>
 <meta name="description" content="The commands you&#x27;ll actually type. Assumes the defaults: namespace default, ports 30080 and 30081.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="manual.css">
 <script src="manual.js" defer></script>
 </head>
 <body data-page="cheat-sheet">
-<a class="skip" href="#main">Skip to the chapter</a>
 <div class="book">
-<nav class="side" aria-label="Manual">
-<div class="side-head"><a class="brand" href="index.html">go-podless <span>manual</span></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="toc-body">Contents</button></div>
-<p class="brand-sub">Scale-to-zero for plain Kubernetes Deployments</p>
-<div class="toc-body" id="toc-body">
-<input class="filter" id="filter" type="search" placeholder="Filter chapters  /" aria-label="Filter chapters">
-<div class="toc" id="toc"><noscript><a href="index.html">Contents</a></noscript></div>
-</div>
-</nav>
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
 <main id="main">
 <p class="crumbs"><a href="index.html">The go-podless manual</a> ▸ Cheat sheet</p>
 <article>
@@ -29,6 +18,7 @@
 <p class="lede">The commands you'll actually type. Assumes the defaults: namespace <code>default</code>, ports 30080 and 30081.</p>
 <h2>Gateway</h2>
 <table class="keys">
+<thead><tr><th>To</th><th>Run</th></tr></thead>
 <tbody>
 <tr><td>Deploy or redeploy</td><td><code>gateway/deploy/deploy.sh [tag]</code></td></tr>
 <tr><td>Follow the logs</td><td><code>kubectl logs -f deploy/gateway</code></td></tr>
@@ -40,6 +30,7 @@
 </table>
 <h2>Apps</h2>
 <table class="keys">
+<thead><tr><th>To</th><th>Run</th></tr></thead>
 <tbody>
 <tr><td>Opt an app in</td><td><code>kubectl label deploy books gateway=enabled</code></td></tr>
 <tr><td>Give it a hostname</td><td><code>kubectl annotate deploy books gateway/host=books.site.com</code></td></tr>
@@ -53,6 +44,7 @@
 </table>
 <h2>Development</h2>
 <table class="keys">
+<thead><tr><th>To</th><th>Run</th></tr></thead>
 <tbody>
 <tr><td>Vet and test</td><td><code>cd gateway &amp;&amp; go vet ./... &amp;&amp; go test -race ./...</code></td></tr>
 <tr><td>Run against a cluster from your laptop</td><td><code>cd gateway &amp;&amp; KUBECONFIG=~/.kube/config go run .</code></td></tr>
@@ -60,8 +52,6 @@
 </tbody>
 </table>
 </article>
-<nav class="pager" id="pager" aria-label="Previous and next chapter"></nav>
-<footer>go-podless is MIT licensed. Source on <a href="https://github.com/LuisHBarros/go-podless">GitHub</a>.</footer>
 </main>
 </div>
 </body>

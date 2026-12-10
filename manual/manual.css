@@ -1,5 +1,6 @@
 /* The go-podless manual. Same palette and type as the dashboard (gateway-status/css/app.css):
    aluminium and ink, blue = running, orange = waking, Geist + Geist Mono. Static, no build step. */
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap");
 :root{color-scheme:light dark;
   --bg:light-dark(#e9eaec,#141517);--card:light-dark(#ffffff,#1d1f22);--ink:light-dark(#111214,#eceef1);
   --mute:light-dark(#5d636c,#9aa1ab);--line:light-dark(#c9ccd1,#33363b);--edge:light-dark(#1a1b1e,#0a0b0c);
