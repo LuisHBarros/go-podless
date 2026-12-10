@@ -1,6 +1,5 @@
 # Binaries
 /gateway/gateway
-/gateway/k8s-lambda-gateway
 *.exe
 *.test
 *.out
