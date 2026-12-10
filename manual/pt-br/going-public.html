@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indo para a internet · manual do go-podless</title>
+<meta name="description" content="O gateway fala HTTP puro. Coloque um proxy TLS na frente, tranque a porta de administração com senha e bloqueie o resto no firewall.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/going-public.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/going-public.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/going-public.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="going-public">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Indo para a internet</p>
+<article>
+<h1>Indo para a internet</h1>
+<p class="lede">O gateway fala HTTP puro. Coloque um proxy TLS na frente, tranque a porta de administração com senha e bloqueie o resto no firewall.</p>
+<p>O repositório está preparado para o <a href="https://caddyserver.com/">Caddy</a> rodando em Docker na mesma máquina. O Caddy busca os certificados sozinho, que é exatamente a quantidade de trabalho com TLS que alguém quer ter.</p>
+<h2>O Caddyfile</h2>
+<pre><code>books.site.com {
+    reverse_proxy host.docker.internal:30080
+}
+
+status.site.com {
+    basic_auth {
+        admin &lt;hash gerado com: caddy hash-password&gt;
+    }
+    reverse_proxy host.docker.internal:30081
+}</code></pre>
+<p>Um bloco por hostname de app, todos apontando para a <code>30080</code>. O gateway separa cada um pelo <code>Host</code>. Mais um bloco para o dashboard, na <code>30081</code>, com <code>basic_auth</code>.</p>
+<p>Gere o hash da senha com <code>caddy hash-password</code> e cole a saída no lugar do texto de exemplo.</p>
+<h2>Alcançando a máquina a partir do Docker</h2>
+<p>No serviço do Caddy no compose, adicione:</p>
+<pre><code>extra_hosts: ["host.docker.internal:host-gateway"]</code></pre>
+<p>Sem isso, <code>host.docker.internal</code> não resolve no Linux.</p>
+<h2>Feche as portas</h2>
+<aside class="warn"><p><b>Bloqueie o acesso externo às portas 30080 e 30081 no firewall da máquina</b>, para que só o Caddy chegue nelas. A porta de administração não tem autenticação própria, e a 30080 deixaria qualquer um passar por fora do TLS.</p></aside>
+<p>Entre os apps e o gateway também é HTTP puro. O TLS termina no Caddy, por design.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

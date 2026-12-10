@@ -2,25 +2,26 @@ import { P, resetBounds, getBounds, arrow, defs, plate, levelPolys, esc } from '
 import { STATE, Client, Caddy, Gateway, Namespace, Service, Deployment, podLevel, podStates } from './k8s.js';
 import { showCpu, fmtMem } from './units.js';
 import { pickSource, staticSource } from './source.js';
+import { t, fmtNum, fmtTime, manualUrl, applyStatic, mountSwitcher } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const fmtRps = (r) => (r == null ? '—' : r.toLocaleString('en-US', { maximumFractionDigits: 1 }));
+const fmtRps = (r) => (r == null ? '—' : fmtNum(r, { maximumFractionDigits: 1 }));
+const stateText = (s) => t(`state.${s}`);
 
 function statusText(a) {
-  if (a.state === 'waking') return `waking · holding ${a.activeRequests}`;
-  if (a.state === 'stopped') return 'stopped · 0 replicas';
-  if (a.state === 'stopping') return `stopping · terminating ${plural(a.readyReplicas, 'pod', 'pods')}`;
-  const on = a.desiredReplicas > 1 ? `running · ${a.readyReplicas}/${a.desiredReplicas} pods` : 'running';
-  if (a.activeRequests > 0) return `${on} · ${plural(a.activeRequests, 'req', 'reqs')}`;
-  return a.idleShutdownInSeconds == null ? on : `${on} · stops in ${mmss(a.idleShutdownInSeconds)}`;
+  if (a.state === 'waking') return t('st.waking', { n: a.activeRequests });
+  if (a.state === 'stopped') return t('st.stopped');
+  if (a.state === 'stopping') return t('st.stopping', { n: a.readyReplicas });
+  const on = a.desiredReplicas > 1 ? t('st.running.pods', { ready: a.readyReplicas, desired: a.desiredReplicas }) : stateText('running');
+  if (a.activeRequests > 0) return `${on} · ${t('st.reqs', { n: a.activeRequests })}`;
+  return a.idleShutdownInSeconds == null ? on : `${on} · ${t('st.stopsin', { t: mmss(a.idleShutdownInSeconds) })}`;
 }
 function gwCaption(st) {
   const total = st.apps.reduce((n, a) => n + a.activeRequests, 0);
   const held = st.apps.filter((a) => a.state === 'waking').reduce((n, a) => n + a.activeRequests, 0);
-  if (held) return `${held} waiting · ${total} active`;
-  return total ? plural(total, 'active request', 'active requests') : 'no requests';
+  if (held) return t('gw.waiting', { held, total });
+  return total ? t('gw.active', { n: total }) : t('gw.none');
 }
 
 /* ---------- isometric scene ---------- */
@@ -91,7 +92,7 @@ function drawScene(st) {
   const plates = pieces.filter((p) => p.layer === 'plate').sort((a, b) => a.depth - b.depth);
   const blocks = pieces.filter((p) => p.layer !== 'plate').sort((a, b) => a.depth - b.depth);
   const labels = pieces.flatMap((p) => p.labels);
-  labels.push(`<text class="zone" x="${(ck[0] + 14).toFixed(1)}" y="${(ck[1] - 10).toFixed(1)}">K3s cluster · NodePort ${esc(st.gateway.nodePort)}</text>`);
+  labels.push(`<text class="zone" x="${(ck[0] + 14).toFixed(1)}" y="${(ck[1] - 10).toFixed(1)}">${esc(t('scene.cluster', { port: st.gateway.nodePort }))}</text>`);
 
   const body = plates.map((p) => p.svg).join('') + blocks.map((p) => p.svg).join('') + links.join('') + labels.join('');
   const b = getBounds(), pad = 18;
@@ -121,9 +122,8 @@ $('scene').addEventListener('pointerleave', () => setFocus(null));
    Every piece of the scene carries data-tip="kind:key". The content is built on the fly from the
    latest /status, so the numbers follow updates without redrawing the scene. */
 let last = null, tipRef = null, tipAt = [0, 0];
-const dur = (s) => (s >= 3600 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
-const useTxt = (u, lim, fmt) => (u == null ? 'no metrics' : lim == null ? fmt(u) : `${fmt(u)} of ${fmt(lim)} (${Math.round((u / lim) * 100)}%)`);
-const noDesc = 'No description. Add the kubernetes.io/description annotation to the Deployment.';
+const dur = (s) => (s >= 3600 ? t('dur.h', { n: Math.round(s / 3600) }) : s >= 60 ? t('dur.min', { n: Math.round(s / 60) }) : t('dur.s', { n: s }));
+const useTxt = (u, lim, fmt) => (u == null ? t('no.metrics') : lim == null ? fmt(u) : t('tip.use', { used: fmt(u), lim: fmt(lim), pct: Math.round((u / lim) * 100) }));
 
 function tipFor(ref, st) {
   const [kind, ...rest] = ref.split(':'), key = rest.join(':');
@@ -132,46 +132,46 @@ function tipFor(ref, st) {
   const rps = st.apps.reduce((n, a) => n + (a.requestsPerSecond || 0), 0);
   switch (kind) {
     case 'internet': return {
-      kind: 'Clients', title: 'Internet',
-      desc: 'Whoever reaches the apps through their hosts. Every request arrives at Caddy over HTTPS.',
-      rows: [['In flight', total], ['Req/s', fmtRps(rps)]] };
+      kind: t('tip.clients'), title: 'Internet',
+      desc: t('tip.internet.desc'),
+      rows: [[t('tip.inflight'), total], [t('tip.rps'), fmtRps(rps)]] };
     case 'caddy': return {
-      kind: 'Edge proxy', title: 'Caddy',
-      desc: 'Terminates HTTPS and forwards every request to the gateway through the cluster NodePort.',
-      rows: [['Target', `gateway :${st.gateway.nodePort}`]] };
+      kind: t('tip.edge'), title: 'Caddy',
+      desc: t('tip.caddy.desc'),
+      rows: [[t('tip.target'), `gateway :${st.gateway.nodePort}`]] };
     case 'gateway': {
       const on = st.apps.filter((a) => a.state === 'running').length;
       return {
-        kind: 'Scale-to-zero gateway', title: 'gateway',
-        desc: `Picks the app by Host, wakes the Deployment when it is at 0 replicas and holds the request until the port answers. Stops apps with no traffic for ${dur(st.gateway.idleTimeoutSeconds)}.`,
-        rows: [['Apps', `${on} of ${st.apps.length} running`], ['Requests', gwCaption(st)], ['NodePort', st.gateway.nodePort], ['Namespaces', st.gateway.namespaces.join(', ')]] };
+        kind: t('tip.gw'), title: 'gateway',
+        desc: t('tip.gw.desc', { idle: dur(st.gateway.idleTimeoutSeconds) }),
+        rows: [[t('tip.apps'), t('tip.apps.running', { on, total: st.apps.length })], [t('tip.requests'), gwCaption(st)], ['NodePort', st.gateway.nodePort], [t('tip.namespaces'), st.gateway.namespaces.join(', ')]] };
     }
     case 'ns': {
       const apps = st.apps.filter((a) => a.namespace === key);
-      return { kind: 'Namespace', title: key, desc: 'Namespace watched by the gateway. Every app with the gateway=enabled label shows up here.',
-        rows: [['Apps', apps.map((a) => a.name).join(', ') || 'none']] };
+      return { kind: t('tip.ns'), title: key, desc: t('tip.ns.desc'),
+        rows: [[t('tip.apps'), apps.map((a) => a.name).join(', ') || t('none')]] };
     }
     case 'svc': {
       const a = app(key); if (!a) return null;
       const eps = a.state === 'stopped' ? [] : podStates(a), ready = eps.filter((s) => s === 'running').length;
       return { kind: 'Service', title: `svc/${a.name}`, tone: STATE[a.state].tone,
-        desc: 'Stable address of the app inside the cluster. Spreads traffic across the ready pods; each ring segment is one endpoint.',
-        rows: [['Port', a.port], ['Ready endpoints', `${ready} of ${eps.length}`], ['Host', a.host]] };
+        desc: t('tip.svc.desc'),
+        rows: [[t('tip.port'), a.port], [t('tip.endpoints'), t('tip.endpoints.n', { ready, total: eps.length })], [t('tip.host'), a.host]] };
     }
     case 'app': {
       const a = app(key); if (!a) return null;
-      const rows = [['State', statusText(a)], ['Host', a.host], ['Replicas', `${a.readyReplicas}/${a.desiredReplicas}`], ['Req/s', fmtRps(a.requestsPerSecond)]];
-      if (a.usage) rows.push(['CPU', showCpu(a.usage.cpu)], ['Memory', fmtMem(a.usage.memory)]);
-      if (a.idleShutdownInSeconds != null) rows.push(['Stops in', mmss(a.idleShutdownInSeconds)]);
-      return { kind: `Deployment · ${a.namespace}`, title: a.name, tone: STATE[a.state].tone, desc: a.description || noDesc, muted: !a.description, rows };
+      const rows = [[t('tip.state'), statusText(a)], [t('tip.host'), a.host], [t('tip.replicas'), `${a.readyReplicas}/${a.desiredReplicas}`], [t('tip.rps'), fmtRps(a.requestsPerSecond)]];
+      if (a.usage) rows.push([t('tip.cpu'), showCpu(a.usage.cpu)], [t('tip.mem'), fmtMem(a.usage.memory)]);
+      if (a.idleShutdownInSeconds != null) rows.push([t('tip.stopsin'), mmss(a.idleShutdownInSeconds)]);
+      return { kind: `Deployment · ${a.namespace}`, title: a.name, tone: STATE[a.state].tone, desc: a.description || t('tip.nodesc'), muted: !a.description, rows };
     }
     case 'pod': {
       const i = rest.pop(), a = app(rest.join(':')); if (!a) return null;
       const s = podStates(a)[i] || 'stopped', pod = s === 'running' ? a.pods.filter((p) => p.ready)[i] : null;
-      const rows = [['State', s === 'waking' ? 'starting' : STATE[s].text], ['App', a.name]];
-      if (s === 'running') rows.push(['CPU', useTxt(pod?.usage?.cpu, a.limitsQ.cpu, showCpu)], ['Memory', useTxt(pod?.usage?.memory, a.limitsQ.memory, fmtMem)]);
-      return { kind: `Pod · replica ${Number(i) + 1}`, title: pod?.name || `${a.name} (replica ${Number(i) + 1})`, tone: STATE[s].tone,
-        desc: a.description || noDesc, muted: !a.description, rows };
+      const rows = [[t('tip.state'), stateText(s === 'waking' ? 'starting' : s)], [t('tip.app'), a.name]];
+      if (s === 'running') rows.push([t('tip.cpu'), useTxt(pod?.usage?.cpu, a.limitsQ.cpu, showCpu)], [t('tip.mem'), useTxt(pod?.usage?.memory, a.limitsQ.memory, fmtMem)]);
+      return { kind: t('tip.pod', { n: Number(i) + 1 }), title: pod?.name || t('tip.pod.title', { app: a.name, n: Number(i) + 1 }), tone: STATE[s].tone,
+        desc: a.description || t('tip.nodesc'), muted: !a.description, rows };
     }
   }
   return null;
@@ -205,12 +205,12 @@ addEventListener('scroll', () => { if (tipRef) { tipRef = null; showTip(); } }, 
 // The app's total usage against limit × ready replicas; the bar turns red above 85%.
 function useCell(a, k, fmt) {
   const per = a.limitsQ[k], n = a.readyReplicas, cap = per != null && n ? per * n : null, u = a.usage?.[k];
-  const limTxt = per == null ? 'no limit' : n > 1 ? `${fmt(per)} × ${n}` : fmt(per);
-  if (u == null || !n) return `<td class="use"><span class="muted">—</span><small>limit ${esc(limTxt)}</small></td>`;
+  const limTxt = per == null ? t('use.nolimit') : n > 1 ? `${fmt(per)} × ${n}` : fmt(per);
+  if (u == null || !n) return `<td class="use"><span class="muted">—</span><small>${esc(t('use.limit', { lim: limTxt }))}</small></td>`;
   const pct = cap ? (u / cap) * 100 : null;
   const hotPod = a.pods.some((p) => p.usage?.[k] != null && per && p.usage[k] / per > 0.85);
   return `<td class="use"><span class="uv"><span class="meter${pct > 85 ? ' hot' : ''}"><i style="width:${Math.max(2, Math.min(100, pct ?? 0)).toFixed(1)}%"></i></span><span class="num">${fmt(u)}</span></span>`
-    + `<small>${pct != null ? `${Math.round(pct)}% of limit (${esc(limTxt)})` : esc(limTxt)}${hotPod ? ' · <b class="warn">pod near its limit</b>' : ''}</small></td>`;
+    + `<small>${esc(pct != null ? t('use.pct', { pct: Math.round(pct), lim: limTxt }) : limTxt)}${hotPod ? ` · <b class="warn">${esc(t('use.hot'))}</b>` : ''}</small></td>`;
 }
 
 function drawPanels(st, src) {
@@ -223,45 +223,46 @@ function drawPanels(st, src) {
   $('m-on').textContent = `${on.length}/${st.apps.length}`;
   $('m-wake').textContent = wake.length;
   $('m-off').textContent = off.length;
-  $('m-off-who').textContent = stopping.length ? `${stopping.map((a) => a.name).join(', ')} stopping now` : 'scaled to 0';
+  $('m-off-who').textContent = stopping.length ? t('card.stopping.sub', { names: stopping.map((a) => a.name).join(', ') }) : t('card.stopped.sub');
   $('m-req').textContent = fmtRps(rps);
-  $('m-req-sub').textContent = req ? `${req} in flight now` : 'average over the last 10 s';
+  $('m-req-sub').textContent = req ? t('card.rps.flight', { n: req }) : t('card.rps.sub');
   const use = st.apps.reduce((u, a) => ({ cpu: u.cpu + (a.usage?.cpu || 0), memory: u.memory + (a.usage?.memory || 0), any: u.any || !!a.usage }), { cpu: 0, memory: 0, any: false });
   $('m-cpu').textContent = use.any ? showCpu(use.cpu) : '—';
-  $('m-mem').textContent = use.any ? `${fmtMem(use.memory)} of memory` : 'no metrics';
+  $('m-mem').textContent = use.any ? t('card.mem', { mem: fmtMem(use.memory) }) : t('no.metrics');
   $('m-next').textContent = next ? mmss(next.idleShutdownInSeconds) : '—';
-  $('m-next-who').textContent = next ? next.name : 'no idle app';
-  $('m-wake-who').textContent = wake.length ? wake.map((a) => a.name).join(', ') : 'none';
+  $('m-next-who').textContent = next ? next.name : t('card.next.none');
+  $('m-wake-who').textContent = wake.length ? wake.map((a) => a.name).join(', ') : t('none');
 
-  let sum = `${on.length} of ${plural(st.apps.length, 'app', 'apps')} running.`;
-  if (wake.length) sum += ` ${wake.map((a) => a.name).join(', ')} ${wake.length > 1 ? 'are' : 'is'} waking up.`;
-  if (stopping.length) sum += ` ${stopping.map((a) => a.name).join(', ')} ${stopping.length > 1 ? 'are' : 'is'} stopping.`;
-  else if (!wake.length && next) sum += ` ${next.name} stops in ${mmss(next.idleShutdownInSeconds)} if no requests arrive.`;
+  const names = (list) => ({ names: list.map((a) => a.name).join(', '), many: list.length > 1 });
+  let sum = t('sum.running', { on: on.length, total: st.apps.length });
+  if (wake.length) sum += t('sum.waking', names(wake));
+  if (stopping.length) sum += t('sum.stopping', names(stopping));
+  else if (!wake.length && next) sum += t('sum.next', { name: next.name, t: mmss(next.idleShutdownInSeconds) });
   $('summary').textContent = sum;
-  $('src').textContent = src.label;
-  $('updated').textContent = st.generatedAt ? `Updated ${new Date(st.generatedAt).toLocaleTimeString('en-US')}` : '';
+  $('src').textContent = t(`src.${src.kind}`, { url: src.url });
+  $('updated').textContent = st.generatedAt ? t('updated', { time: fmtTime(new Date(st.generatedAt)) }) : '';
 
   const idle = st.gateway.idleTimeoutSeconds;
   $('rows').innerHTML = st.apps.map((a) => {
     const left = a.idleShutdownInSeconds;
-    const bar = a.state !== 'running' ? `<span class="muted">${a.state === 'waking' ? 'waking' : a.state === 'stopping' ? 'stopping now' : '—'}</span>`
-      : a.activeRequests > 0 ? '<span class="muted">in use</span>'
+    const bar = a.state !== 'running' ? `<span class="muted">${a.state === 'waking' ? esc(stateText('waking')) : a.state === 'stopping' ? esc(t('row.stopping')) : '—'}</span>`
+      : a.activeRequests > 0 ? `<span class="muted">${esc(t('row.inuse'))}</span>`
       : `<span class="meter"><i style="width:${Math.max(2, Math.min(100, (left / idle) * 100)).toFixed(1)}%"></i></span><span class="num">${mmss(left ?? 0)}</span>`;
     return `<tr><td><b>${esc(a.name)}</b><small class="ns">${esc(a.namespace)}</small>${a.description ? `<small class="desc">${esc(a.description)}</small>` : ''}</td><td class="mono">${esc(a.host)}</td><td class="num">${esc(a.port)}</td>`
-      + `<td><span class="chip c-${STATE[a.state].tone}">${STATE[a.state].text}</span></td>`
+      + `<td><span class="chip c-${STATE[a.state].tone}">${esc(stateText(a.state))}</span></td>`
       + `<td class="num">${a.readyReplicas}/${a.desiredReplicas}</td>${useCell(a, 'cpu', showCpu)}${useCell(a, 'memory', fmtMem)}`
-      + `<td class="num">${fmtRps(a.requestsPerSecond)}${a.activeRequests ? `<small class="sub">${a.activeRequests} in flight</small>` : ''}</td><td><span class="idle">${bar}</span></td></tr>`;
-  }).join('') || '<tr><td colspan="9" class="muted">No app with the gateway=enabled label was found.</td></tr>';
+      + `<td class="num">${fmtRps(a.requestsPerSecond)}${a.activeRequests ? `<small class="sub">${esc(t('row.flight', { n: a.activeRequests }))}</small>` : ''}</td><td><span class="idle">${bar}</span></td></tr>`;
+  }).join('') || `<tr><td colspan="9" class="muted">${esc(t('apps.empty'))}</td></tr>`;
 }
 
 /* ---------- controls ---------- */
 let source = pickSource(), paused = false;
 const render = (st) => { $('err').hidden = true; last = st; drawScene(st); drawPanels(st, source); if (tipRef) showTip(); };
-const fail = (e) => { $('err').hidden = false; $('err').textContent = `Could not read the status: ${e.message}`; };
+const fail = (e) => { $('err').hidden = false; $('err').textContent = t('err.read', { msg: e.message }); };
 function setPaused(p) {
   paused = p;
   document.documentElement.classList.toggle('paused', p);
-  $('pause').textContent = p ? 'Resume' : 'Pause';
+  $('pause').textContent = t(p ? 'btn.resume' : 'btn.pause');
   $('pause').setAttribute('aria-pressed', String(p));
   const svg = $('scene');
   p ? (svg.pauseAnimations(), source.pause()) : (svg.unpauseAnimations(), source.resume());
@@ -271,17 +272,30 @@ function use(next) { source.stop(); source = next; sig = ''; setPaused(false); s
 $('replay').addEventListener('click', () => { sig = ''; setPaused(false); source.replay(); });
 $('pause').addEventListener('click', () => setPaused(!paused));
 $('apply').addEventListener('click', () => {
-  try { use(staticSource(JSON.parse($('paste').value))); $('paste-msg').textContent = 'Showing the pasted JSON.'; }
-  catch (e) { $('paste-msg').textContent = `Invalid JSON: ${e.message}`; }
+  try { use(staticSource(JSON.parse($('paste').value))); $('paste-msg').textContent = t('try.showing'); }
+  catch (e) { $('paste-msg').textContent = t('try.invalid', { msg: e.message }); }
 });
 $('back').addEventListener('click', () => { use(pickSource()); $('paste-msg').textContent = ''; });
 $('copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText($('example').textContent); $('copy').textContent = 'Copied'; }
-  catch { $('copy').textContent = 'Could not copy'; }
-  setTimeout(() => { $('copy').textContent = 'Copy'; }, 1600);
+  try { await navigator.clipboard.writeText($('example').textContent); $('copy').textContent = t('btn.copied'); }
+  catch { $('copy').textContent = t('btn.copyfail'); }
+  setTimeout(() => { $('copy').textContent = t('btn.copy'); }, 1600);
 });
 fetch('status.example.json').then((r) => r.text()).then((t) => { $('example').textContent = t; $('paste').value = t; })
-  .catch(() => { $('example').textContent = 'See status.example.json next to this page.'; });
+  .catch(() => { $('example').textContent = t('ep.missing'); });
+
+/* ---------- language ----------
+   Static text comes from data-i18n attributes; the rest is redrawn from the last status. The table's
+   mobile labels (data-l, set by the observer in index.html) follow because the rows are rebuilt. */
+function applyLang() {
+  applyStatic();
+  $('manual').href = manualUrl();
+  $('pause').textContent = t(paused ? 'btn.resume' : 'btn.pause');
+  $('paste-msg').textContent = '';
+  if (last) { sig = null; render(last); }
+}
+mountSwitcher($('lang'), applyLang);
+applyLang();
 
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('still');
 source.start(render, fail);

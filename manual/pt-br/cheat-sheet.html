@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cola rápida · manual do go-podless</title>
+<meta name="description" content="Os comandos que você vai digitar de verdade. Considera os padrões: namespace default, portas 30080 e 30081.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/cheat-sheet.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/cheat-sheet.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/cheat-sheet.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="cheat-sheet">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Cola rápida</p>
+<article>
+<h1>Cola rápida</h1>
+<p class="lede">Os comandos que você vai digitar de verdade. Considera os padrões: namespace <code>default</code>, portas 30080 e 30081.</p>
+<h2>Gateway</h2>
+<table class="keys">
+<thead><tr><th>Para</th><th>Rode</th></tr></thead>
+<tbody>
+<tr><td>Fazer ou refazer o deploy</td><td><code>gateway/deploy/deploy.sh [tag]</code></td></tr>
+<tr><td>Acompanhar os logs</td><td><code>kubectl logs -f deploy/gateway</code></td></tr>
+<tr><td>Ver se está pronto</td><td><code>curl -s localhost:30081/readyz</code></td></tr>
+<tr><td>Tudo, em JSON</td><td><code>curl -s localhost:30081/status</code></td></tr>
+<tr><td>Abrir o dashboard</td><td><code>http://localhost:30081/</code></td></tr>
+<tr><td>Mudar uma configuração</td><td><code>kubectl set env deploy/gateway GATEWAY_IDLE_TIMEOUT=30m</code></td></tr>
+</tbody>
+</table>
+<h2>Apps</h2>
+<table class="keys">
+<thead><tr><th>Para</th><th>Rode</th></tr></thead>
+<tbody>
+<tr><td>Colocar um app no gateway</td><td><code>kubectl label deploy books gateway=enabled</code></td></tr>
+<tr><td>Dar um hostname a ele</td><td><code>kubectl annotate deploy books gateway/host=books.site.com</code></td></tr>
+<tr><td>Informar a porta</td><td><code>kubectl annotate deploy books gateway/port=8000</code></td></tr>
+<tr><td>Acordar com 3 réplicas</td><td><code>kubectl annotate deploy books gateway/replicas=3 --overwrite</code></td></tr>
+<tr><td>Acordar agora</td><td><code>curl -H 'Host: books.site.com' localhost:30080/</code></td></tr>
+<tr><td>Colocar para dormir agora</td><td><code>kubectl scale deploy books --replicas=0</code></td></tr>
+<tr><td>Tirar do gateway</td><td><code>kubectl label deploy books gateway-</code></td></tr>
+<tr><td>Rodar o teste completo</td><td><code>gateway/deploy/test-scale.sh 3 300 20</code></td></tr>
+</tbody>
+</table>
+<h2>Desenvolvimento</h2>
+<table class="keys">
+<thead><tr><th>Para</th><th>Rode</th></tr></thead>
+<tbody>
+<tr><td>Vet e testes</td><td><code>cd gateway &amp;&amp; go vet ./... &amp;&amp; go test -race ./...</code></td></tr>
+<tr><td>Rodar contra um cluster a partir do seu notebook</td><td><code>cd gateway &amp;&amp; KUBECONFIG=~/.kube/config go run .</code></td></tr>
+<tr><td>Gerar a imagem na mão</td><td><code>docker build -f gateway/Dockerfile -t dev.local/gateway:v1 .</code></td></tr>
+</tbody>
+</table>
+</article>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atualizando o gateway · manual do go-podless</title>
+<meta name="description" content="Puxe o código, rode o script de deploy, pronto. Vale saber algumas coisas sobre o que acontece durante o restart.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/updating.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/updating.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/updating.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="updating">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Atualizando o gateway</p>
+<article>
+<h1>Atualizando o gateway</h1>
+<p class="lede">Puxe o código, rode o script de deploy, pronto. Vale saber algumas coisas sobre o que acontece durante o restart.</p>
+<pre><code>git pull
+gateway/deploy/deploy.sh v2</code></pre>
+<p>Use uma tag nova a cada vez se quiser manter o controle; o script reinicia o Deployment de qualquer jeito, porque a mesma tag com uma imagem nova não dispararia um rollout sozinha. Ele também reaplica o <code>rbac.yaml</code> e o <code>gateway.yaml</code>, então mudanças de permissão numa versão nova vêm junto, de graça.</p>
+<aside class="warn"><p>Vai atualizar na mão em vez de usar o script? Aplique o <code>rbac.yaml</code> antes da imagem nova. As versões mais novas observam Services e EndpointSlices, e sem essa permissão o cache nunca sincroniza e o gateway sai.</p></aside>
+<h2>O que acontece durante o restart</h2>
+<ul>
+<li><b>Há uma pequena interrupção.</b> O gateway roda como uma única réplica com <code>strategy: Recreate</code>, então o pod antigo para antes do novo subir. Enquanto isso, nenhum app por trás dele responde.</li>
+<li><b>As requisições em andamento terminam.</b> No <code>SIGTERM</code>, os dois servidores têm 25 segundos para esvaziar, dentro do período de tolerância de 30 segundos do manifesto.</li>
+<li><b>Apps rodando ganham um timer de ociosidade novo.</b> Os contadores ficam em memória, então depois de um restart cada app rodando ganha um <code>GATEWAY_IDLE_TIMEOUT</code> inteiro antes de ir dormir.</li>
+<li><b>Apps dormindo continuam dormindo</b> até alguém chamar por eles.</li>
+</ul>
+<aside class="note"><p>Mudou o <code>GATEWAY_NAMESPACES</code>? Adicione a Role e o RoleBinding dos novos namespaces antes do deploy, ou o pod novo não fica pronto. Veja <a href="namespaces.html">Mais namespaces</a>.</p></aside>
+</article>
+</main>
+</div>
+</body>
+</html>

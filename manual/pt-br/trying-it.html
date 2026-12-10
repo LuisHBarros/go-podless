@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colocando para rodar · manual do go-podless</title>
+<meta name="description" content="Cutuque com curl, depois deixe o script de teste rodar o ciclo inteiro de dormir, acordar e carga para você.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/trying-it.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/trying-it.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/trying-it.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="trying-it">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Colocando para rodar</p>
+<article>
+<h1>Colocando para rodar</h1>
+<p class="lede">Cutuque com curl, depois deixe o script de teste rodar o ciclo inteiro de dormir, acordar e carga para você.</p>
+<h2>Cutucando</h2>
+<p>Com o gateway no ar e o <code>books</code> dormindo:</p>
+<pre><code>$ curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: nothing.example' localhost:30080/
+404
+$ curl -s localhost:30081/readyz
+ok
+$ curl -s localhost:30081/status
+{
+  "generatedAt": "2026-12-09T00:23:27Z",
+  "gateway": { "namespaces": ["default"], "nodePort": 30080, "idleTimeoutSeconds": 600, "discoveryIntervalSeconds": 15 },
+  "apps": [
+    { "name": "books", "namespace": "default", "host": "books.site.com", "port": 8000,
+      "state": "stopped", "readyReplicas": 0, "desiredReplicas": 0, … }
+  ]
+}</code></pre>
+<p>Agora acorde o app. Este comando escala um Deployment de verdade:</p>
+<pre><code>curl -H 'Host: books.site.com' localhost:30080/</code></pre>
+<p>A primeira requisição simplesmente… espera. É o gateway segurando ela enquanto o pod sobe. Deixe o dashboard aberto em <code>http://localhost:30081/</code> enquanto faz isso; é a parte mais gostosa.</p>
+<h2>O ciclo completo</h2>
+<p>O <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/test-scale.sh"><code>test-scale.sh</code></a> roda tudo de ponta a ponta:</p>
+<pre><code>gateway/deploy/test-scale.sh [replicas] [requests] [concurrency]
+# padrão: 3 réplicas, 300 requisições, 20 em paralelo</code></pre>
+<ol>
+<li>define <code>gateway/replicas=N</code> no Deployment;</li>
+<li>escala o app para 0 e espera os pods sumirem;</li>
+<li>manda uma requisição pelo gateway e cronometra o despertar;</li>
+<li>espera as N réplicas ficarem prontas;</li>
+<li>dispara a carga em paralelo e conta os códigos de status;</li>
+<li>lê o log de acesso de cada pod para contar quantas requisições ele atendeu.</li>
+</ol>
+<p>Mude o alvo com variáveis de ambiente:</p>
+<table>
+<thead><tr><th>Variável</th><th>Padrão</th></tr></thead>
+<tbody>
+<tr><td><code>APP</code></td><td><code>books</code></td></tr>
+<tr><td><code>NS</code></td><td><code>default</code></td></tr>
+<tr><td><code>HOST</code></td><td><code>books.site.com</code></td></tr>
+<tr><td><code>GATEWAY</code></td><td><code>http://localhost:30080</code></td></tr>
+<tr><td><code>ADMIN</code></td><td><code>http://localhost:30081</code></td></tr>
+<tr><td><code>WAKE_PATH</code></td><td><code>/healthz</code></td></tr>
+</tbody>
+</table>
+<p>Ele sai com <code>0</code> quando toda réplica recebeu tráfego, <code>1</code> em caso de falha, e <code>2</code> com um aviso quando algumas réplicas ficaram prontas mas nunca viram uma requisição. Se der esse <code>2</code>, confira se o <code>rbac.yaml</code> foi aplicado e se o Service expõe a porta <code>gateway/port</code>. A <a href="troubleshooting.html">Solução de problemas</a> tem mais.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

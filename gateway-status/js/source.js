@@ -55,7 +55,7 @@ export function httpSource(url, { intervalMs = 2000 } = {}) {
     } catch (e) { onError(e); }
   };
   return {
-    kind: 'live', label: `Live · ${url}`,
+    kind: 'live', url,
     start(cb, errCb) { onData = cb; if (errCb) onError = errCb; tick(); timer = setInterval(tick, intervalMs); },
     pause() { clearInterval(timer); timer = null; },
     resume() { if (!timer) { tick(); timer = setInterval(tick, intervalMs); } },
@@ -68,7 +68,7 @@ export function httpSource(url, { intervalMs = 2000 } = {}) {
 export function staticSource(raw) {
   let onData = () => {};
   return {
-    kind: 'static', label: 'Pasted JSON',
+    kind: 'static',
     start(cb) { onData = cb; onData(normalize(raw)); },
     pause() {}, resume() {}, replay() { onData(normalize(raw)); }, stop() {},
   };
@@ -136,7 +136,7 @@ export function demoSource(file, { intervalMs = 2000 } = {}) {
   };
   const run = () => { void tick(); timer = setInterval(tick, intervalMs); };
   return {
-    kind: 'demo', label: 'Demo · mock data',
+    kind: 'demo',
     start(cb, errCb) {
       onData = cb;
       if (errCb) onError = errCb;

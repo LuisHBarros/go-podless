@@ -5,12 +5,13 @@
 //   c      world center [x,y,z], used by arrows; r radius in px to trim the arrow.
 
 import { P, S, box, plate, shadow, label, pill, container, topIcon, roundBox, flatIcon, esc } from './iso.js';
+import { t } from './i18n.js';
 
 export const STATE = {
-  running: { text: 'running', tone: 'run' },
-  waking: { text: 'waking', tone: 'wake' },
-  stopping: { text: 'stopping', tone: 'stop' },
-  stopped: { text: 'stopped', tone: 'off' },
+  running: { tone: 'run' },
+  waking: { tone: 'wake' },
+  stopping: { tone: 'stop' },
+  stopped: { tone: 'off' },
 };
 
 /** 24×24 stroke icons, drawn here (no library). Used on the roofs of blocks. */
@@ -173,7 +174,7 @@ export function Namespace({ x, y, w, d, name, count = 0 }) {
   return piece({
     layer: 'plate', depth: -1000,
     svg: `<g data-tip="ns:${esc(name)}">${plate({ x, y, w, d, tone: 'ns' })}</g>`,
-    labels: [pill(`namespace ${name}${count ? ` · ${count} ${count === 1 ? 'app' : 'apps'}` : ''}`, (([sx, sy]) => [sx + 8, sy - 16])(P(x, y, 0)), { tone: 'ns', align: 'start' })],
+    labels: [pill(t('scene.ns', { name, n: count }), (([sx, sy]) => [sx + 8, sy - 16])(P(x, y, 0)), { tone: 'ns', align: 'start' })],
   });
 }
 
@@ -284,7 +285,7 @@ export function Deployment({ x, y, app, statusText }) {
       labels: [
         tag(pill(statusText, (([sx, sy]) => [sx + 14, sy - 24])(P(x + w, y, 0)), { tone: st.tone, dot: true, key: `st-${app.name}`, reserve: Math.max(24, statusText.length + 2), align: 'start' })),
         tag(pill(app.host, below(P(x + w, y + d, 0), 22), { tone: 'host' })),
-        ...(hidden > 0 ? [pill(`+${hidden} pods not stacked`, (([sx, sy]) => [sx + 16, sy - 4])(P(x + w, y + d * 0.5, 0)), { tone: 'host', align: 'start' })] : []),
+        ...(hidden > 0 ? [pill(t('scene.unstacked', { n: hidden }), (([sx, sy]) => [sx + 16, sy - 4])(P(x + w, y + d * 0.5, 0)), { tone: 'host', align: 'start' })] : []),
       ],
       pods: meta,
       c: [x + w / 2, y + d / 2, 0.4], r: 40 + Math.min(MAX_LAYERS - 1, Math.floor((states.length - 1) / 4)) * 12,

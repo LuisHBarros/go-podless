@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perguntas frequentes · manual do go-podless</title>
+<meta name="description" content="Perguntas frequentes sobre o go-podless.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/faq.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/faq.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/faq.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="faq">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Perguntas frequentes</p>
+<article>
+<h1>Perguntas frequentes</h1>
+<h2>Meu app precisa saber do go-podless?</h2>
+<p>Não. É um Deployment comum atrás de um Service comum. Ele recebe o cabeçalho <code>Host</code> original e os corpos em streaming, como atrás de qualquer proxy reverso. Tire o label e ele volta a ser só um Deployment.</p>
+<h2>Precisa de CRDs, operator ou service mesh?</h2>
+<p>Não. Um binário, uma ServiceAccount, uma Role por namespace e um label em cada Deployment.</p>
+<h2>Em quais clusters ele roda?</h2>
+<p>O gateway fala com a API padrão do Kubernetes, então em qualquer cluster onde ele possa observar Deployments e escalá-los. O script de deploy em si sabe carregar a imagem no kind, no minikube e num k3s local. Ele foi pensado para k3s numa única máquina.</p>
+<h2>Posso rodar mais de uma réplica do gateway?</h2>
+<p>Hoje não. O estado fica em memória, então o manifesto roda uma réplica de propósito. Veja <a href="limitations.html">Limitações</a>.</p>
+<h2>O que acontece com uma requisição enquanto o app acorda?</h2>
+<p>Ela espera, mantida aberta pelo gateway, até uma réplica ficar pronta e a porta do Service aceitar conexões. Aí ela é encaminhada como se nada tivesse acontecido. Se isso levar mais que <code>GATEWAY_WAKE_TIMEOUT</code>, o cliente recebe <code>503</code> com <code>Retry-After: 5</code>.</p>
+<h2>Cem requisições simultâneas disparam cem scale-ups?</h2>
+<p>Não. A primeira escala o app; as outras esperam por ela e compartilham o resultado. A suíte de testes verifica exatamente isso.</p>
+<h2>Dá para manter um app sempre acordado?</h2>
+<p>Tire ele das mãos do gateway: remova o label <code>gateway=enabled</code> e escale você mesmo. Ou defina um tempo de ociosidade longo para todos. Não existe tempo por app.</p>
+<h2>É seguro expor o dashboard?</h2>
+<p>Só com autenticação. A porta de administração não tem nenhuma própria. Coloque atrás do <code>basic_auth</code> do Caddy, como mostrado em <a href="going-public.html">Indo para a internet</a>.</p>
+<h2>Onde reporto um bug?</h2>
+<p>Abra uma issue no <a href="https://github.com/LuisHBarros/go-podless/issues">GitHub</a>.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

@@ -23,7 +23,7 @@ Open the page with `?demo` (or add `<meta name="status-mode" content="demo">`) t
 gateway behind it. It reads [`status.example.json`](status.example.json), or the file named in
 `<meta name="status-url">`, once and replays it every 2 seconds as if it were live: timestamps follow
 the clock, request rates and pod usage move a little, and idle-shutdown countdowns run and restart.
-The badge reads "Demo · mock data". The demo ignores `?status=`, so a link can't point it elsewhere.
+The badge reads "Demo · mock data" ("Demo · dados fictícios" in Portuguese). The demo ignores `?status=`, so a link can't point it elsewhere.
 
 The [Pages workflow](../.github/workflows/pages.yml) publishes this folder in demo mode to
 <https://luishbarros.github.io/go-podless/> on every push to `main`. To try it locally:
@@ -36,6 +36,19 @@ cd gateway-status && python3 -m http.server 8000   # then open http://localhost:
 
 Without a gateway, open **"Try it with your own JSON"** at the bottom of the page and paste a
 `/status` response. Live polling stops until you click **Back to live**.
+
+## Languages
+
+The page speaks English and Portuguese (Brazil). The **EN | PT** switch in the header changes it on the
+spot and saves the choice in `localStorage` under `go-podless:lang`, the same key the
+[manual](../manual/) uses, so on GitHub Pages the choice carries over between the demo and the manual.
+With nothing saved, a browser set to Portuguese opens in Portuguese and every other browser in English.
+The **Manual** button follows the language.
+
+All text lives in [`js/i18n.js`](js/i18n.js). Static text in `index.html` points at it with
+`data-i18n` (plain text), `data-i18n-html` (text with markup) or `data-i18n-aria` (an `aria-label`);
+`app.js` and `k8s.js` call `t('key', { vars })`. To add a language, add it to `LANGS` and copy the
+`en` table.
 
 ## Status fields
 

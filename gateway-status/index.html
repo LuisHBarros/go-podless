@@ -16,82 +16,83 @@
 <div class="wrap">
   <header>
     <div>
-      <h1>Gateway status</h1>
-      <p id="summary">Loading app status…</p>
-      <div class="meta"><span class="badge" id="src">Connecting…</span><span id="updated"></span></div>
+      <h1 data-i18n="doc.title">Gateway status</h1>
+      <p id="summary" data-i18n="summary.loading">Loading app status…</p>
+      <div class="meta"><span class="badge" id="src" data-i18n="src.connecting">Connecting…</span><span id="updated"></span></div>
     </div>
     <div class="controls">
-      <button id="replay" type="button">Refresh</button>
+      <button id="replay" type="button" data-i18n="btn.refresh">Refresh</button>
       <button id="pause" type="button" aria-pressed="false">Pause</button>
-      <a class="btn" href="https://luishbarros.github.io/go-podless/manual/">Manual</a>
+      <a class="btn" id="manual" href="https://luishbarros.github.io/go-podless/manual/" data-i18n="btn.manual">Manual</a>
+      <div class="lang" id="lang" role="group" aria-label="Language" data-i18n-aria="lang.group"></div>
     </div>
   </header>
 
   <div class="cards" aria-live="polite">
-    <div class="card k-run"><span>Running</span><b id="m-on">–</b><small>with a ready replica</small></div>
-    <div class="card k-wake"><span>Waking</span><b id="m-wake">–</b><small id="m-wake-who">none</small></div>
-    <div class="card"><span>Stopped</span><b id="m-off">–</b><small id="m-off-who">scaled to 0</small></div>
-    <div class="card"><span>Requests per second</span><b id="m-req">–</b><small id="m-req-sub">average over the last 10 s</small></div>
-    <div class="card"><span>CPU in use</span><b id="m-cpu">–</b><small id="m-mem">–</small></div>
-    <div class="card"><span>Next shutdown</span><b id="m-next">–</b><small id="m-next-who">–</small></div>
+    <div class="card k-run"><span data-i18n="card.running">Running</span><b id="m-on">–</b><small data-i18n="card.running.sub">with a ready replica</small></div>
+    <div class="card k-wake"><span data-i18n="card.waking">Waking</span><b id="m-wake">–</b><small id="m-wake-who" data-i18n="none">none</small></div>
+    <div class="card"><span data-i18n="card.stopped">Stopped</span><b id="m-off">–</b><small id="m-off-who" data-i18n="card.stopped.sub">scaled to 0</small></div>
+    <div class="card"><span data-i18n="card.rps">Requests per second</span><b id="m-req">–</b><small id="m-req-sub" data-i18n="card.rps.sub">average over the last 10 s</small></div>
+    <div class="card"><span data-i18n="card.cpu">CPU in use</span><b id="m-cpu">–</b><small id="m-mem">–</small></div>
+    <div class="card"><span data-i18n="card.next">Next shutdown</span><b id="m-next">–</b><small id="m-next-who">–</small></div>
   </div>
 
   <div class="stage">
-    <div class="scroll"><svg id="scene" role="img" aria-label="Isometric diagram of the cluster: Internet, Caddy, gateway and the apps of each namespace with their states"></svg></div>
+    <div class="scroll"><svg id="scene" role="img" data-i18n-aria="scene.aria" aria-label="Isometric diagram of the cluster: Internet, Caddy, gateway and the apps of each namespace with their states"></svg></div>
     <div class="legend">
-      <span><i class="l-run"></i>running</span>
-      <span><i class="l-wake"></i>waking or replica starting</span>
-      <span><i class="l-stop"></i>stopping</span>
-      <span><i class="l-off"></i>stopped</span>
-      <span><i class="l-pkt"></i>request</span>
-      <span><i class="l-hold"></i>held until the port answers</span>
-      <span><i class="l-lvl"></i>container level = pod usage (the higher of CPU and memory)</span>
+      <span><i class="l-run"></i><span data-i18n="legend.run">running</span></span>
+      <span><i class="l-wake"></i><span data-i18n="legend.wake">waking or replica starting</span></span>
+      <span><i class="l-stop"></i><span data-i18n="legend.stop">stopping</span></span>
+      <span><i class="l-off"></i><span data-i18n="legend.off">stopped</span></span>
+      <span><i class="l-pkt"></i><span data-i18n="legend.pkt">request</span></span>
+      <span><i class="l-hold"></i><span data-i18n="legend.hold">held until the port answers</span></span>
+      <span><i class="l-lvl"></i><span data-i18n="legend.lvl">container level = pod usage (the higher of CPU and memory)</span></span>
     </div>
   </div>
   <div id="tip" class="tip" role="tooltip"></div>
   <p id="err" hidden></p>
 
   <section>
-    <h2>Registered apps</h2>
+    <h2 data-i18n="apps.title">Registered apps</h2>
     <div class="panel">
       <table class="stack">
-        <thead><tr><th>App</th><th>Host</th><th class="num">Port</th><th>State</th><th class="num">Replicas</th><th class="num">CPU in use</th><th class="num">Memory in use</th><th class="num">Req/s</th><th class="num">Stops in</th></tr></thead>
+        <thead><tr><th data-i18n="th.app">App</th><th data-i18n="th.host">Host</th><th class="num" data-i18n="th.port">Port</th><th data-i18n="th.state">State</th><th class="num" data-i18n="th.replicas">Replicas</th><th class="num" data-i18n="th.cpu">CPU in use</th><th class="num" data-i18n="th.mem">Memory in use</th><th class="num" data-i18n="th.rps">Req/s</th><th class="num" data-i18n="th.stops">Stops in</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
   </section>
 
   <section>
-    <h2>Endpoint /status</h2>
+    <h2 data-i18n="ep.title">Endpoint /status</h2>
     <details>
-      <summary>Expected JSON format</summary>
-      <p>The gateway already lists Deployments for discovery, so almost everything comes from what it keeps in memory. CPU and memory usage come from the K3s metrics-server and need one extra rule in the gateway's Role: <code>get</code> and <code>list</code> on <code>pods</code> in the <code>metrics.k8s.io</code> group. <code>state</code> is optional: without it, the page derives it from the replica counts.</p>
+      <summary data-i18n="ep.summary">Expected JSON format</summary>
+      <p data-i18n-html="ep.intro">The gateway already lists Deployments for discovery, so almost everything comes from what it keeps in memory. CPU and memory usage come from the K3s metrics-server and need one extra rule in the gateway's Role: <code>get</code> and <code>list</code> on <code>pods</code> in the <code>metrics.k8s.io</code> group. <code>state</code> is optional: without it, the page derives it from the replica counts.</p>
       <div class="scroll"><table class="fields">
-        <thead><tr><th>Field</th><th>Type</th><th>Source</th></tr></thead>
+        <thead><tr><th data-i18n="ep.th.field">Field</th><th data-i18n="ep.th.type">Type</th><th data-i18n="ep.th.source">Source</th></tr></thead>
         <tbody>
-          <tr><td><code>apps[].name</code>, <code>host</code>, <code>port</code></td><td>string, number</td><td>Deployment name and the <code>gateway/host</code> and <code>gateway/port</code> annotations</td></tr>
-          <tr><td><code>apps[].state</code></td><td><code>running</code> | <code>waking</code> | <code>stopping</code> | <code>stopped</code></td><td>Desired 0 and ready 0 = stopped; desired 0 with a pod still up = stopping; desired ≥ 1 and ready 0 = waking; ready ≥ 1 = running</td></tr>
-          <tr><td><code>readyReplicas</code>, <code>desiredReplicas</code></td><td>number</td><td>The Deployment's <code>status.readyReplicas</code> and <code>spec.replicas</code></td></tr>
-          <tr><td><code>activeRequests</code></td><td>number</td><td>Counter of requests in flight in the proxy</td></tr>
-          <tr><td><code>requestsPerSecond</code></td><td>number or missing</td><td>Finished requests per second, averaged over the last 10 closed seconds (1 decimal place). Without the field, the card shows —</td></tr>
-          <tr><td><code>lastRequestAt</code></td><td>ISO date or null</td><td>Start of the most recent request; null if none since the gateway started</td></tr>
-          <tr><td><code>idleShutdownInSeconds</code></td><td>number or null</td><td>idleTimeout minus the idle time; null if there are active requests or the app is stopped</td></tr>
-          <tr><td><code>resources.limits.cpu</code>, <code>memory</code></td><td>string</td><td>Pod limits (sum of the containers), as written in the manifest</td></tr>
-          <tr><td><code>apps[].pods[]</code></td><td>list</td><td><code>name</code>, <code>ready</code> and <code>usage</code> of each pod of the Deployment. <code>usage</code> comes from <code>metrics.k8s.io</code> and is optional</td></tr>
-          <tr><td><code>apps[].usage.cpu</code>, <code>memory</code></td><td>string or missing</td><td>Sum of the pods' usage. If missing, the page sums <code>pods[].usage</code></td></tr>
-          <tr><td><code>apps[].namespace</code></td><td>string</td><td>The Deployment's namespace. The scene draws one plate per namespace. If missing, the first of <code>gateway.namespaces</code> is used</td></tr>
-          <tr><td><code>gateway.*</code></td><td>object</td><td>Watched namespaces (<code>namespaces</code>), NodePort and idle timeout</td></tr>
+          <tr><td><code>apps[].name</code>, <code>host</code>, <code>port</code></td><td data-i18n="type.strnum">string, number</td><td data-i18n-html="ep.name">Deployment name and the <code>gateway/host</code> and <code>gateway/port</code> annotations</td></tr>
+          <tr><td><code>apps[].state</code></td><td><code>running</code> | <code>waking</code> | <code>stopping</code> | <code>stopped</code></td><td data-i18n="ep.state">Desired 0 and ready 0 = stopped; desired 0 with a pod still up = stopping; desired ≥ 1 and ready 0 = waking; ready ≥ 1 = running</td></tr>
+          <tr><td><code>readyReplicas</code>, <code>desiredReplicas</code></td><td data-i18n="type.number">number</td><td data-i18n-html="ep.replicas">The Deployment's <code>status.readyReplicas</code> and <code>spec.replicas</code></td></tr>
+          <tr><td><code>activeRequests</code></td><td data-i18n="type.number">number</td><td data-i18n="ep.active">Counter of requests in flight in the proxy</td></tr>
+          <tr><td><code>requestsPerSecond</code></td><td data-i18n="type.numornot">number or missing</td><td data-i18n="ep.rps">Finished requests per second, averaged over the last 10 closed seconds (1 decimal place). Without the field, the card shows —</td></tr>
+          <tr><td><code>lastRequestAt</code></td><td data-i18n="type.dateornull">ISO date or null</td><td data-i18n="ep.last">Start of the most recent request; null if none since the gateway started</td></tr>
+          <tr><td><code>idleShutdownInSeconds</code></td><td data-i18n="type.numornull">number or null</td><td data-i18n="ep.idle">idleTimeout minus the idle time; null if there are active requests or the app is stopped</td></tr>
+          <tr><td><code>resources.limits.cpu</code>, <code>memory</code></td><td data-i18n="type.string">string</td><td data-i18n="ep.limits">Pod limits (sum of the containers), as written in the manifest</td></tr>
+          <tr><td><code>apps[].pods[]</code></td><td data-i18n="type.list">list</td><td data-i18n-html="ep.pods"><code>name</code>, <code>ready</code> and <code>usage</code> of each pod of the Deployment. <code>usage</code> comes from <code>metrics.k8s.io</code> and is optional</td></tr>
+          <tr><td><code>apps[].usage.cpu</code>, <code>memory</code></td><td data-i18n="type.strornot">string or missing</td><td data-i18n-html="ep.usage">Sum of the pods' usage. If missing, the page sums <code>pods[].usage</code></td></tr>
+          <tr><td><code>apps[].namespace</code></td><td data-i18n="type.string">string</td><td data-i18n-html="ep.ns">The Deployment's namespace. The scene draws one plate per namespace. If missing, the first of <code>gateway.namespaces</code> is used</td></tr>
+          <tr><td><code>gateway.*</code></td><td data-i18n="type.object">object</td><td data-i18n-html="ep.gw">Watched namespaces (<code>namespaces</code>), NodePort and idle timeout</td></tr>
         </tbody>
       </table></div>
-      <div class="row"><button id="copy" type="button">Copy</button><span class="muted">Full example, also in status.example.json</span></div>
+      <div class="row"><button id="copy" type="button" data-i18n="btn.copy">Copy</button><span class="muted" data-i18n="ep.full">Full example, also in status.example.json</span></div>
       <pre id="example"></pre>
     </details>
     <details>
-      <summary>Try it with your own JSON</summary>
-      <p>Paste the output of <code>curl localhost:8081/status</code> to see the scene with your apps. Live polling stops while the pasted JSON is on screen.</p>
-      <label for="paste" class="muted">/status JSON</label>
+      <summary data-i18n="try.summary">Try it with your own JSON</summary>
+      <p data-i18n-html="try.intro">Paste the output of <code>curl localhost:8081/status</code> to see the scene with your apps. Live polling stops while the pasted JSON is on screen.</p>
+      <label for="paste" class="muted" data-i18n="try.label">/status JSON</label>
       <textarea id="paste" spellcheck="false"></textarea>
-      <div class="row"><button id="apply" type="button">Show this JSON</button><button id="back" type="button">Back to live</button><span id="paste-msg" class="muted" aria-live="polite"></span></div>
+      <div class="row"><button id="apply" type="button" data-i18n="try.apply">Show this JSON</button><button id="back" type="button" data-i18n="try.back">Back to live</button><span id="paste-msg" class="muted" aria-live="polite"></span></div>
     </details>
   </section>
 </div>

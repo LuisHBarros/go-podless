@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mexendo no código · manual do go-podless</title>
+<meta name="description" content="São algumas centenas de linhas de Go e uma página web estática. Dá para ler tudo numa noite.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/development.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/development.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/development.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="development">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Mexendo no código</p>
+<article>
+<h1>Mexendo no código</h1>
+<p class="lede">São algumas centenas de linhas de Go e uma página web estática. Dá para ler tudo numa noite.</p>
+<h2>Onde fica cada coisa</h2>
+<table>
+<thead><tr><th>Caminho</th><th>O que tem lá</th></tr></thead>
+<tbody>
+<tr><td><code>gateway/main.go</code></td><td>Inicialização, os dois servidores HTTP, desligamento gracioso.</td></tr>
+<tr><td><code>gateway/config.go</code></td><td>Variáveis de ambiente e seus padrões.</td></tr>
+<tr><td><code>gateway/cache.go</code></td><td>Os informers, por namespace: Deployments com o label, mais todos os Pods, Services e EndpointSlices.</td></tr>
+<tr><td><code>gateway/gateway.go</code></td><td>Tabela de rotas, escolha do pod, proxy, despertar e o reaper de ociosidade.</td></tr>
+<tr><td><code>gateway/status.go</code></td><td>O <code>/status</code> e o cache do metrics-server.</td></tr>
+<tr><td><code>gateway/admin.go</code></td><td>O servidor de administração e o handler do dashboard.</td></tr>
+<tr><td><code>gateway/deploy/</code></td><td>Manifestos, <code>deploy.sh</code> e <code>test-scale.sh</code>.</td></tr>
+<tr><td><code>gateway-status/</code></td><td>O dashboard: HTML, CSS e módulos ES, sem etapa de build. Os textos em inglês e português ficam em <code>js/i18n.js</code>.</td></tr>
+<tr><td><code>manual/</code></td><td>Este manual: HTML estático, em inglês na pasta e em português em <code>manual/pt-br/</code>.</td></tr>
+</tbody>
+</table>
+<h2>Testes</h2>
+<pre><code>cd gateway
+go vet ./... &amp;&amp; go test -race ./...</code></pre>
+<p>Os testes usam um clientset falso cujo reactor de scale marca as réplicas como prontas sozinho, mais um backend <code>httptest</code> local no lugar dos Services. Eles cobrem a descoberta, partidas a frio simultâneas (20 requisições de 1 MiB em paralelo, exatamente uma chamada de scale), o reaper, o caminho rápido fazendo zero chamadas à API, requisições distribuídas por igual entre os pods prontos, e mais.</p>
+<h2>Rodando da sua máquina</h2>
+<pre><code>cd gateway
+KUBECONFIG=~/.kube/config go run .</code></pre>
+<p>A descoberta, o <code>/status</code> e o dashboard funcionam. O proxy não, porque <code>*.svc.cluster.local</code> só resolve dentro do cluster.</p>
+<h2>Mantenha o contrato em dia</h2>
+<p>O <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/status.example.json"><code>gateway-status/status.example.json</code></a> é o contrato entre o gateway e o dashboard. Quando mudar os tipos Go em <code>status.go</code>, atualize-o e depois copie para <code>gateway/testdata/</code>. O <code>TestStatusMatchesExampleContract</code> falha se o exemplo tiver um campo que o Go não conhece.</p>
+<h2>Adicionando algo à cena</h2>
+<p>Os componentes da cena ficam em <code>gateway-status/js/k8s.js</code> e são montados com as primitivas de <code>js/iso.js</code>. O <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/README.md#adding-a-scene-component">README do dashboard</a> (em inglês) mostra o passo a passo.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

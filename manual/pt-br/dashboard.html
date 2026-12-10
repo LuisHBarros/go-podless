@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O dashboard · manual do go-podless</title>
+<meta name="description" content="Abra http://localhost:30081/ e você vê o seu cluster como uma pequena maquete isométrica, atualizada a cada dois segundos.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/dashboard.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/dashboard.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/dashboard.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="dashboard">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ O dashboard</p>
+<article>
+<h1>O dashboard</h1>
+<p class="lede">Abra <code>http://localhost:30081/</code> e você vê o seu cluster como uma pequena maquete isométrica, atualizada a cada dois segundos.</p>
+<p>O gateway serve o dashboard em <code>/ui/</code> na porta de administração e já aponta ele para o próprio <code>/status</code>. Não há nada para configurar. Quer ver sem um cluster? A <a href="../../?lang=pt-BR">demo ao vivo</a> deste site reproduz um status de exemplo. Para rodar a demo você mesmo, abra o dashboard com <code>?demo</code>.</p>
+<p>O dashboard fala inglês e português. O seletor <b>EN | PT</b> no topo troca o idioma na hora e guarda a escolha, que vale também para este manual.</p>
+<h2>O que aparece na tela</h2>
+<ul>
+<li><b>Cards</b> no topo: rodando, acordando, parados, requisições por segundo, CPU em uso e qual app desliga primeiro.</li>
+<li><b>A cena</b>: a Internet, o Caddy, o gateway, uma placa por namespace e, para cada app, o Service e o Deployment, com um contêiner de navio por pod.</li>
+<li><b>A tabela de apps</b>: host, porta, estado, réplicas, CPU, memória, requisições por segundo e tempo até desligar.</li>
+</ul>
+<h2>Lendo a cena</h2>
+<table>
+<thead><tr><th>Você vê</th><th>Significa</th></tr></thead>
+<tbody>
+<tr><td><span class="pill run">azul</span></td><td>Rodando.</td></tr>
+<tr><td><span class="pill wake">laranja</span></td><td>Acordando, ou uma réplica subindo.</td></tr>
+<tr><td><span class="pill stop">cinza</span></td><td>Parando.</td></tr>
+<tr><td><span class="pill off">contorno tracejado</span></td><td>Parado.</td></tr>
+<tr><td>Pontos andando numa seta</td><td>Tráfego nos últimos 10 segundos.</td></tr>
+<tr><td>Seta laranja, tracejada e parada</td><td>Requisições seguradas enquanto o app acorda.</td></tr>
+<tr><td>Nível de enchimento do contêiner</td><td>O maior entre CPU/limite e memória/limite do pod.</td></tr>
+<tr><td>Anel em cima de um Service</td><td>Um segmento por endpoint.</td></tr>
+<tr><td>Luzes no gateway</td><td>Uma por app.</td></tr>
+</tbody>
+</table>
+<p>Passe o mouse sobre qualquer coisa para ver uma dica; isso também destaca o caminho inteiro daquele app na cena. Os contêineres empilham de quatro em quatro, até doze. Passando disso, aparece um rótulo "+N pods não empilhados".</p>
+<p>Na tabela, a barra de uso compara o uso total do app com <code>limite × réplicas prontas</code>. Ela fica vermelha acima de 85%, e aparece um aviso quando um único pod passa de 85% do próprio limite.</p>
+<h2>Controles</h2>
+<table>
+<thead><tr><th>Controle</th><th>Faz</th></tr></thead>
+<tbody>
+<tr><td><b>Atualizar</b></td><td>Busca o <code>/status</code> na hora e retoma a consulta periódica.</td></tr>
+<tr><td><b>Pausar</b></td><td>Congela a imagem para você estudar com calma. O botão vira <b>Continuar</b>.</td></tr>
+<tr><td><b>Teste com o seu próprio JSON</b></td><td>Cole qualquer resposta do <code>/status</code> e veja ela desenhada. A consulta para até você clicar em <b>Voltar aos dados ao vivo</b>.</td></tr>
+<tr><td><b>EN | PT</b></td><td>Troca o idioma da página e deste manual.</td></tr>
+</tbody>
+</table>
+<h2>Hospedando em outro lugar</h2>
+<p>O dashboard é feito de arquivos estáticos, sem etapa de build, então pode morar em qualquer lugar. Ele escolhe a URL do status nesta ordem:</p>
+<ol>
+<li>o parâmetro de consulta <code>?status=&lt;url&gt;</code>, por exemplo <code>index.html?status=http://localhost:30081/status</code>;</li>
+<li>uma tag <code>&lt;meta name="status-url" content="&lt;url&gt;"&gt;</code> na página;</li>
+<li><code>/status</code> na mesma origem.</li>
+</ol>
+<p>Se essa URL estiver em outra origem, defina <code>GATEWAY_CORS_ORIGIN</code> no gateway.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

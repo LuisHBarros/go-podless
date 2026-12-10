@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registrando um app · manual do go-podless</title>
+<meta name="description" content="Qualquer Deployment pode dormir. Basta um label, duas annotations e um Service com o mesmo nome.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/registering-apps.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/registering-apps.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/registering-apps.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="registering-apps">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Registrando um app</p>
+<article>
+<h1>Registrando um app</h1>
+<p class="lede">Qualquer Deployment pode dormir. Basta um label, duas annotations e um Service com o mesmo nome.</p>
+<h2>O mínimo</h2>
+<p>Este é o app de exemplo do <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/example-app.yaml"><code>example-app.yaml</code></a>, cortado nas partes que importam:</p>
+<pre><code>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: books
+  labels:
+    gateway: enabled                       # adesão ao gateway
+  annotations:
+    gateway/host: books.site.com
+    gateway/port: "8000"
+    gateway/replicas: "3"
+    kubernetes.io/description: "Book catalog (FastAPI)"
+spec:
+  replicas: 0                              # começa dormindo
+  # selector, template com readinessProbe e resources.limits…
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: books                              # mesmo nome do Deployment
+spec:
+  selector:
+    app: books
+  ports:
+    - port: 8000
+      targetPort: 8000</code></pre>
+<p>Aplique, e em instantes o gateway registra no log <code>default/books: published at books.site.com → …</code>. Pronto.</p>
+<h2>As annotations</h2>
+<table>
+<thead><tr><th>Annotation</th><th>Obrigatória</th><th>O que faz</th></tr></thead>
+<tbody>
+<tr><td><code>gateway/host</code></td><td>sim</td><td>O hostname roteado para este app. Convertido para minúsculas. Precisa ser único entre tudo o que o gateway observa.</td></tr>
+<tr><td><code>gateway/port</code></td><td>sim</td><td>A porta do Service que tem o mesmo nome do Deployment (1–65535).</td></tr>
+<tr><td><code>gateway/replicas</code></td><td>não</td><td>Quantas réplicas subir ao acordar. Acima de 10 vira 10. Ausente, menor que 1 ou não numérico vira 1.</td></tr>
+<tr><td><code>kubernetes.io/description</code></td><td>não</td><td>Texto livre mostrado no dashboard.</td></tr>
+</tbody>
+</table>
+<h2>Faça dois favores a si mesmo</h2>
+<p><b>Adicione uma readinessProbe.</b> O gateway decide que um pod está de pé pelo <code>readyReplicas</code> do Deployment e depois confere se a porta do Service aceita uma conexão TCP. Uma readinessProbe bem feita garante que a primeira requisição chegue a um app que consegue responder de verdade, e não a um que ainda está carregando a configuração.</p>
+<p><b>Exponha a <code>gateway/port</code> no Service.</b> O gateway procura a porta do Service cujo número é <code>gateway/port</code> e manda cada requisição para um pod pronto por trás dela. A porta do pod vem da EndpointSlice, então um <code>targetPort</code> diferente da porta do Service não tem problema.</p>
+<p><b>Defina <code>resources.limits</code>.</b> O dashboard mostra o uso em relação ao limite. Sem um, não há com o que comparar.</p>
+<h2>Quando um app é ignorado</h2>
+<p>O gateway ignora um Deployment e registra um aviso no log (até o Deployment mudar) quando:</p>
+<ul>
+<li>falta <code>gateway/host</code> ou <code>gateway/port</code>;</li>
+<li>a porta não é um número entre 1 e 65535;</li>
+<li>outro app já pegou esse hostname;</li>
+<li>o selector dele é inválido.</li>
+</ul>
+<p>Procure linhas como <code>missing gateway/host and gateway/port annotations; ignored</code> ou <code>host books.site.com already belongs to default/books; ignored</code> em <code>kubectl logs deploy/gateway</code>.</p>
+<aside class="note"><p>O app precisa estar num namespace que o gateway observa. De fábrica, só o <code>default</code>. Veja <a href="namespaces.html">Mais namespaces</a>.</p></aside>
+</article>
+</main>
+</div>
+</body>
+</html>

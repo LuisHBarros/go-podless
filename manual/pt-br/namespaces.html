@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mais namespaces · manual do go-podless</title>
+<meta name="description" content="De fábrica, o gateway observa o default. Observar mais leva dois passos.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/namespaces.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/namespaces.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/namespaces.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="namespaces">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Mais namespaces</p>
+<article>
+<h1>Mais namespaces</h1>
+<p class="lede">De fábrica, o gateway observa o <code>default</code>. Observar mais leva dois passos.</p>
+<h2>1. Liste os namespaces</h2>
+<p>Defina <code>GATEWAY_NAMESPACES</code> no <code>gateway.yaml</code>:</p>
+<pre><code>- name: GATEWAY_NAMESPACES
+  value: "default,demos,tools"</code></pre>
+<p>A ordem importa um pouco: o dashboard desenha uma placa por namespace, nesta ordem.</p>
+<h2>2. Dê permissão a ele lá</h2>
+<p>Para cada namespace da lista, copie a <code>Role</code> e o <code>RoleBinding</code> do <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/rbac.yaml"><code>rbac.yaml</code></a> e mude <b>só</b> o <code>metadata.namespace</code>. O subject do binding continua apontando para a ServiceAccount <code>gateway</code> no <code>default</code>, onde o próprio gateway roda.</p>
+<p>A Role permite ao gateway:</p>
+<ul>
+<li><code>get</code>, <code>list</code> e <code>watch</code> em Deployments, Pods, Services e EndpointSlices;</li>
+<li><code>get</code> e <code>update</code> em <code>deployments/scale</code>;</li>
+<li><code>get</code> e <code>list</code> nas métricas de pods de <code>metrics.k8s.io</code>.</li>
+</ul>
+<aside class="warn"><p>Se faltar a Role em algum namespace, o cache nunca sincroniza, o <code>/readyz</code> fica em <code>503</code> e, depois de um minuto, o gateway sai com <code>Kubernetes cache did not sync; check the RBAC in every namespace of GATEWAY_NAMESPACES</code>. Ele está dizendo exatamente o que corrigir.</p></aside>
+<p>Lembre que a Role pode escalar <em>qualquer</em> Deployment nesses namespaces, não só os que têm o label. Dê ao gateway namespaces onde isso não seja problema.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

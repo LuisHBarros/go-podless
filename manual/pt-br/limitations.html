@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limitações · manual do go-podless</title>
+<meta name="description" content="O go-podless é pequeno de propósito. Aqui está o preço disso, para nada pegar você de surpresa em produção.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/limitations.html">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/limitations.html">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/limitations.html">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="limitations">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs"><a href="index.html">Manual do go-podless</a> ▸ Limitações</p>
+<article>
+<h1>Limitações</h1>
+<p class="lede">O go-podless é pequeno de propósito. Aqui está o preço disso, para nada pegar você de surpresa em produção.</p>
+<h2>Uma réplica só</h2>
+<p>Contadores e estado ficam em memória, então o gateway roda com exatamente uma réplica e <code>strategy: Recreate</code>. Quando ele cai, nenhum app por trás dele responde. Depois de um restart, cada app rodando ganha um tempo de ociosidade inteiro antes de desligar.</p>
+<h2>Toda requisição conta como tráfego</h2>
+<p>Bots, crawlers e checagens de uptime mantêm os apps acordados. Se você apontar um monitor de uptime para um app a cada minuto, esse app nunca vai dormir. Aponte para o <code>/healthz</code> do gateway em vez disso.</p>
+<h2>Permissão ampla de scale</h2>
+<p>A Role pode escalar qualquer Deployment nos namespaces observados, não só os que têm o label.</p>
+<h2>HTTP puro até os apps</h2>
+<p>O gateway fala com os apps em HTTP puro dentro do cluster. O TLS termina no proxy de borda.</p>
+<h2>Partidas a frio existem</h2>
+<p>A primeira requisição depois de uma soneca espera o pod subir. Para um serviço Go pequeno isso é rápido; para um app JVM com heap grande, planeje-se e aumente o <code>GATEWAY_WAKE_TIMEOUT</code> se precisar.</p>
+</article>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boas-vindas ao go-podless · manual do go-podless</title>
+<meta name="description" content="Seus apps não precisam ficar acordados quando ninguém está olhando para eles. O go-podless mantém Deployments comuns do Kubernetes com zero réplicas até chegar uma requisição, acorda o app na hora, segura essa requisição até o pod responder e o coloca para dormir de novo quando o tráfego para.">
+<link rel="alternate" hreflang="en" href="https://luishbarros.github.io/go-podless/manual/">
+<link rel="alternate" hreflang="pt-BR" href="https://luishbarros.github.io/go-podless/manual/pt-br/">
+<link rel="alternate" hreflang="x-default" href="https://luishbarros.github.io/go-podless/manual/">
+<link rel="stylesheet" href="../manual.css">
+<script src="../manual.js" defer></script>
+</head>
+<body data-page="index">
+<div class="book">
+<nav class="side" id="side" aria-label="Manual"><a class="brand" href="index.html">go-podless <span>manual</span></a></nav>
+<main id="main">
+<p class="crumbs">Manual do go-podless</p>
+<article>
+<h1>Boas-vindas ao go-podless</h1>
+<p class="lede">Seus apps não precisam ficar acordados quando ninguém está olhando para eles. O go-podless mantém Deployments comuns do Kubernetes com <b>zero réplicas</b> até chegar uma requisição, acorda o app na hora, segura essa requisição até o pod responder e o coloca para dormir de novo quando o tráfego para.</p>
+<p>É um binário Go pequeno na frente dos seus apps. Sem CRDs. Sem service mesh. Sem operator para cuidar. Você dá uma Role ao gateway, coloca um label e duas annotations num Deployment, e pronto. O app não custa nada enquanto dorme.</p>
+<p>Isso faz dele uma ótima escolha para aquela máquina onde você roda um monte de projetos pessoais, demos e ferramentas internas no k3s: cada um ganha o seu próprio hostname, e só os que alguém está usando de fato ocupam memória.</p>
+<pre class="diagram">           HTTPS                    :30080                          escala 0 → N
+Internet ─────────▶ Caddy ─────────────────▶ gateway ──────────────▶ Deployment / Service
+                                              │  segura a requisição até o pod ficar pronto
+                    dashboard ──── :30081 ────┘  /ui/ · /status · /healthz · /readyz</pre>
+<p>Um dashboard embutido desenha tudo ao vivo: cada app, cada pod, cada requisição, como uma pequena maquete isométrica do seu cluster.</p>
+<h2>Como ler este manual</h2>
+<p>Os capítulos são curtos e foram feitos para ler em ordem na primeira vez. Depois disso, vá direto ao que precisar. A <a href="cheat-sheet.html">Cola rápida</a> e a <a href="troubleshooting.html">Solução de problemas</a> são as duas páginas a que você mais vai voltar.</p>
+<p>No teclado, <kbd>←</kbd> e <kbd>→</kbd> passam de um capítulo para outro, e <kbd>/</kbd> leva ao filtro de capítulos.</p>
+<h2>Sumário</h2>
+<ol class="contents">
+<li><a href="index.html">Boas-vindas ao go-podless</a></li>
+<li><a href="how-it-works.html">Como funciona</a></li>
+<li><a href="getting-started.html">Primeiros passos</a></li>
+<li><a href="registering-apps.html">Registrando um app</a></li>
+<li><a href="trying-it.html">Colocando para rodar</a></li>
+<li><a href="dashboard.html">O dashboard</a></li>
+<li><a href="cheat-sheet.html">Cola rápida</a></li>
+<li><a href="configuration.html">Configuração</a></li>
+<li><a href="admin-endpoints.html">Endpoints de administração</a></li>
+<li><a href="going-public.html">Indo para a internet</a></li>
+<li><a href="namespaces.html">Mais namespaces</a></li>
+<li><a href="updating.html">Atualizando o gateway</a></li>
+<li><a href="development.html">Mexendo no código</a></li>
+<li><a href="limitations.html">Limitações</a></li>
+<li><a href="troubleshooting.html">Solução de problemas</a></li>
+<li><a href="faq.html">Perguntas frequentes</a></li>
+</ol>
+</article>
+</main>
+</div>
+</body>
+</html>
