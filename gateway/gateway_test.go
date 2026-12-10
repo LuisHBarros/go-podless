@@ -616,11 +616,12 @@ func service(ns, name string, ports ...corev1.ServicePort) *corev1.Service {
 	}
 }
 
-// slice is an EndpointSlice of Service svc with one port (portName → port) and
-// one endpoint per address; ready=nil leaves the condition unset ("unknown").
-func slice(ns, name, svc string, family discoveryv1.AddressType, portName string, port int32, ready *bool, addrs ...string) *discoveryv1.EndpointSlice {
+// slice is an EndpointSlice in "default" of Service svc with one port
+// (portName → port) and one endpoint per address; ready=nil leaves the
+// condition unset ("unknown").
+func slice(name, svc string, family discoveryv1.AddressType, portName string, port int32, ready *bool, addrs ...string) *discoveryv1.EndpointSlice {
 	s := &discoveryv1.EndpointSlice{
-		ObjectMeta:  metav1.ObjectMeta{Name: name, Namespace: ns, Labels: map[string]string{discoveryv1.LabelServiceName: svc}},
+		ObjectMeta:  metav1.ObjectMeta{Name: name, Namespace: "default", Labels: map[string]string{discoveryv1.LabelServiceName: svc}},
 		AddressType: family,
 		Ports:       []discoveryv1.EndpointPort{{Name: ptr(portName), Port: ptr(port), Protocol: ptr(corev1.ProtocolTCP)}},
 	}
@@ -656,11 +657,11 @@ func TestBalancesAcrossReadyEndpoints(t *testing.T) {
 		service("default", "books",
 			corev1.ServicePort{Name: "metrics", Port: 9000},
 			corev1.ServicePort{Name: "http", Port: 8000}),
-		slice("default", "books-a", "books", v4, "http", portA, ptr(true), "127.0.0.1"),
-		slice("default", "books-b", "books", v4, "http", portB, nil, "127.0.0.1"),          // Ready unset counts as ready
-		slice("default", "books-c", "books", v4, "http", portC, ptr(false), "127.0.0.1"),   // not ready
-		slice("default", "books-m", "books", v4, "metrics", portC, ptr(true), "127.0.0.1"), // another Service port
-		slice("default", "other-a", "other", v4, "http", portC, ptr(true), "127.0.0.1"),    // another Service
+		slice("books-a", "books", v4, "http", portA, ptr(true), "127.0.0.1"),
+		slice("books-b", "books", v4, "http", portB, nil, "127.0.0.1"),          // Ready unset counts as ready
+		slice("books-c", "books", v4, "http", portC, ptr(false), "127.0.0.1"),   // not ready
+		slice("books-m", "books", v4, "metrics", portC, ptr(true), "127.0.0.1"), // another Service port
+		slice("other-a", "other", v4, "http", portC, ptr(true), "127.0.0.1"),    // another Service
 	)
 	for i := range 10 {
 		w := h.do("books.site.com", "/", "")
@@ -689,11 +690,11 @@ func TestEndpoints(t *testing.T) {
 	v4, v6 := discoveryv1.AddressTypeIPv4, discoveryv1.AddressTypeIPv6
 	h := newHarness(t, []string{"default"},
 		service("default", "dual", corev1.ServicePort{Port: 80}),
-		slice("default", "dual-4", "dual", v4, "", 8080, ptr(true), "10.0.0.2", "10.0.0.1"),
-		slice("default", "dual-4b", "dual", v4, "", 8080, ptr(true), "10.0.0.1"), // same address twice
-		slice("default", "dual-6", "dual", v6, "", 8080, ptr(true), "fd00::1"),
+		slice("dual-4", "dual", v4, "", 8080, ptr(true), "10.0.0.2", "10.0.0.1"),
+		slice("dual-4b", "dual", v4, "", 8080, ptr(true), "10.0.0.1"), // same address twice
+		slice("dual-6", "dual", v6, "", 8080, ptr(true), "fd00::1"),
 		service("default", "six", corev1.ServicePort{Port: 80}),
-		slice("default", "six-6", "six", v6, "", 8080, ptr(true), "fd00::1"),
+		slice("six-6", "six", v6, "", 8080, ptr(true), "fd00::1"),
 		service("default", "udp", corev1.ServicePort{Port: 53, Protocol: corev1.ProtocolUDP}),
 	)
 	c := h.g.cache

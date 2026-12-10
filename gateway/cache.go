@@ -171,22 +171,8 @@ func sliceService(obj any) ([]string, error) {
 // Service port's name, because the pod's port (targetPort) may differ.
 // IPv4 addresses are preferred; IPv6 is used only when there is no IPv4 one.
 func (c *clusterCache) endpoints(ns, name string, port int) []string {
-	sl, ok := c.services[ns]
+	portName, ok := c.servicePortName(ns, name, port)
 	if !ok {
-		return nil
-	}
-	svc, err := sl.Services(ns).Get(name)
-	if err != nil {
-		return nil
-	}
-	portName, found := "", false
-	for _, p := range svc.Spec.Ports {
-		if int(p.Port) == port && (p.Protocol == "" || p.Protocol == corev1.ProtocolTCP) {
-			portName, found = p.Name, true
-			break
-		}
-	}
-	if !found {
 		return nil
 	}
 	objs, err := c.slices[ns].ByIndex(sliceServiceIndex, name)
@@ -200,22 +186,7 @@ func (c *clusterCache) endpoints(ns, name string, port int) []string {
 		if s.AddressType != discoveryv1.AddressTypeIPv4 && s.AddressType != discoveryv1.AddressTypeIPv6 {
 			continue
 		}
-		target := int32(-1)
-		for _, p := range s.Ports {
-			if p.Port != nil && deref(p.Name) == portName && (p.Protocol == nil || *p.Protocol == corev1.ProtocolTCP) {
-				target = *p.Port
-				break
-			}
-		}
-		if target < 1 {
-			continue
-		}
-		for _, e := range s.Endpoints {
-			// A nil Ready means "unknown" and, by the API's contract, counts as ready.
-			if (e.Conditions.Ready != nil && !*e.Conditions.Ready) || len(e.Addresses) == 0 {
-				continue
-			}
-			addr := net.JoinHostPort(e.Addresses[0], strconv.Itoa(int(target)))
+		for _, addr := range readyAddresses(s, portName) {
 			if !seen[addr] {
 				seen[addr] = true
 				byFamily[s.AddressType] = append(byFamily[s.AddressType], addr)
@@ -229,6 +200,50 @@ func (c *clusterCache) endpoints(ns, name string, port int) []string {
 	sort.Strings(out)
 	return out
 }
+
+// servicePortName returns the name of the Service's TCP port numbered port.
+func (c *clusterCache) servicePortName(ns, name string, port int) (string, bool) {
+	sl, ok := c.services[ns]
+	if !ok {
+		return "", false
+	}
+	svc, err := sl.Services(ns).Get(name)
+	if err != nil {
+		return "", false
+	}
+	for _, p := range svc.Spec.Ports {
+		if int(p.Port) == port && isTCP(p.Protocol) {
+			return p.Name, true
+		}
+	}
+	return "", false
+}
+
+// readyAddresses returns "ip:port" for each ready endpoint of the slice, where
+// port is the slice's number for the port named portName.
+func readyAddresses(s *discoveryv1.EndpointSlice, portName string) []string {
+	target := int32(0)
+	for _, p := range s.Ports {
+		if p.Port != nil && deref(p.Name) == portName && (p.Protocol == nil || isTCP(*p.Protocol)) {
+			target = *p.Port
+			break
+		}
+	}
+	if target < 1 {
+		return nil
+	}
+	var out []string
+	for _, e := range s.Endpoints {
+		// A nil Ready means "unknown" and, by the API's contract, counts as ready.
+		if (e.Conditions.Ready != nil && !*e.Conditions.Ready) || len(e.Addresses) == 0 {
+			continue
+		}
+		out = append(out, net.JoinHostPort(e.Addresses[0], strconv.Itoa(int(target))))
+	}
+	return out
+}
+
+func isTCP(p corev1.Protocol) bool { return p == "" || p == corev1.ProtocolTCP }
 
 func deref(s *string) string {
 	if s == nil {
