@@ -30,6 +30,9 @@
 <tr><td><code>GET /control/session</code></td><td><code>204</code> quando o token de controle está certo.</td></tr>
 <tr><td><code>PUT /control/apps/{namespace}/{name}/replicas</code></td><td>Corpo <code>{"replicas": N}</code>, de 0 a 10: escala o app para N e o fixa ali.</td></tr>
 <tr><td><code>DELETE /control/apps/{namespace}/{name}/replicas</code></td><td>Solta o app, e o gateway volta a escalá-lo sozinho.</td></tr>
+<tr><td><code>POST /control/apps/{namespace}/{name}/loadtest</code></td><td>Corpo <code>{"requests": N}</code>, de 1 a 100000 (padrão 1000), com <code>concurrency</code> (1 a 200), <code>rampSeconds</code> (0 a 60) e <code>path</code> opcionais: o gateway faz um teste de carga no app pela sua própria porta de apps. <code>409</code> enquanto um teste roda.</td></tr>
+<tr><td><code>GET /control/loadtest</code></td><td>O teste em andamento, ou o último, com o resultado.</td></tr>
+<tr><td><code>DELETE /control/loadtest</code></td><td>Para o teste em andamento e guarda o que ele mediu.</td></tr>
 </tbody>
 </table>
 <h2>O /status num fôlego só</h2>

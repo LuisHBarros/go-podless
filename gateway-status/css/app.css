@@ -243,3 +243,25 @@ dialog input{width:100%;min-height:44px;padding:0 12px;border-radius:10px;border
 dialog input:focus-visible{outline:3px solid var(--run);outline-offset:2px}
 #ctl-form-msg:empty{display:none}
 @media(max-width:600px){.stack td.ctl{flex-wrap:wrap}}
+
+/* load test: a button per app next to the scaling ones, a dialog for the count, a panel for the run */
+.ctl-gap{width:6px}
+#lt-msg{margin:10px 0 0}
+#lt-msg.warn{color:light-dark(#b3172d,#ff8593)}
+.lt{margin-top:12px;padding:12px 16px 14px}
+.lt-head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.lt-head h3{margin:0;font-size:17px;font-weight:600}
+.lt-head button{margin-left:auto;min-height:34px;padding:0 14px;font-size:14px}
+.lt p{margin:6px 0 0}
+.lt-what{font-size:14px;overflow-wrap:anywhere}
+.lt-bar{display:flex;align-items:center;gap:12px;margin-top:10px}
+.lt-bar .meter{flex:1;width:auto;height:10px}
+.lt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:8px 16px;margin:12px 0 0}
+.lt-grid dt{font-size:13px;color:var(--mute)}
+.lt-grid dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lt-codes{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.lt-note{font-size:13px}
+#lt-dialog small{display:block;margin:-6px 0 10px;font-size:13px}
+#lt-dialog input{margin-bottom:10px}
+#lt-form-msg:empty{display:none}
+#lt-host{overflow-wrap:anywhere}

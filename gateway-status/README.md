@@ -21,9 +21,16 @@ If the URL is on another origin, set `GATEWAY_CORS_ORIGIN` on the gateway.
 
 When the gateway has a control token (see the main README), the page offers a **Manage** button. It
 asks for the token, checks it with `GET /control/session`, and keeps it in `sessionStorage` for that tab
-only. The apps table then gets a **Scale by hand** column: **−** and **+** set the replica count and hold
+only. The apps table then gets a **Controls** column: **−** and **+** set the replica count and hold
 it there, **Stop** holds the app at 0, and **Auto** hands it back to the gateway. **Lock controls**
 forgets the token. Without the token, the page stays read-only and looks as before.
+
+The same column has a **Load test** button per app. It opens a small form for the number of requests
+(1 to 100,000), how many in flight (1 to 200) and the path, then starts the run with
+`POST /control/apps/{namespace}/{name}/loadtest`. While it goes, a panel under the table polls
+`GET /control/loadtest` once a second for the progress and offers **Stop**; at the end it shows the
+status codes, errors, the first request (the cold start), p50/p95/p99/max and throughput. The gateway
+checks every value again and runs one test at a time, so the buttons are disabled while one runs.
 
 The controls call `/control/` on the page's own origin, or the same-origin URL in
 `<meta name="control-url" content="...">`. The address bar can't change it: `?status=` may point at

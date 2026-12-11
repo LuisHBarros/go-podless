@@ -223,6 +223,9 @@ startup.
 | `GET /control/session` | `204` when the bearer token is right. Only with a control token. |
 | `PUT /control/apps/{namespace}/{name}/replicas` | Body `{"replicas": N}`, `0` to `10`: scales the app to N and holds it there. Only with a control token. |
 | `DELETE /control/apps/{namespace}/{name}/replicas` | Releases the hold. Only with a control token. |
+| `POST /control/apps/{namespace}/{name}/loadtest` | Body `{"requests": N}`, `1` to `100000` (default `1000`), with optional `concurrency` (`1` to `200`, default `50`), `rampSeconds` (`0` to `60`) and `path` (default `/`): starts a [load test](#load-test-from-the-dashboard), `202`. `409` while one runs. Only with a control token. |
+| `GET /control/loadtest` | The load test in progress, or the last one, with its result. Only with a control token. |
+| `DELETE /control/loadtest` | Stops the load test in progress; what was sent is kept. Only with a control token. |
 
 ## Manual scaling
 
@@ -269,6 +272,38 @@ warning. To change the token, replace the Secret and restart the gateway.
 curl -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"replicas": 2}' localhost:30081/control/apps/default/books/replicas
 curl -X DELETE -H "Authorization: Bearer $TOKEN" localhost:30081/control/apps/default/books/replicas
+```
+
+## Load test from the dashboard
+
+Once the controls are unlocked, each app has a **Load test** button. Type how many requests to send
+(and, if you like, how many in flight and the path), press **Start**, and a panel under the table
+shows the progress, then the result: status codes, transport errors, the first request alone (the
+cold start, if the app was asleep), latency p50/p95/p99/max and throughput. **Stop** ends a run early
+and keeps what was measured. A reloaded page finds the run again.
+
+The gateway does the sending, with the same runner as [`loadtest/`](loadtest/README.md). It sends the
+requests to its own app port on `127.0.0.1` with the app's `Host` header, so they take the path real
+traffic takes through the gateway, wake-up included, and can only reach apps the gateway publishes.
+They don't pass through Caddy or TLS, so the times leave those out; use `loadtest/` from your own
+machine to measure the whole path.
+
+Limits, checked by the gateway whatever the page sends:
+
+- `1` to `100000` requests (the same 100,000 the CLI sends by default), `1` to `200` in flight,
+  ramp-up up to 60 s, and a path that starts with a single `/`;
+- one run at a time across all apps (`409` otherwise), and a run still going after 15 minutes is
+  stopped;
+- the same token and CSRF rules as manual scaling. The result lives in memory until the next run or
+  restart.
+
+The requests use the gateway's own CPU and the app's pods like real traffic, and they wake a sleeping
+app, which then stays up for the idle timeout. The page asks again before a run above 10,000.
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"requests": 5000, "concurrency": 20}' localhost:30081/control/apps/default/books/loadtest
+curl -H "Authorization: Bearer $TOKEN" localhost:30081/control/loadtest
 ```
 
 ## Development

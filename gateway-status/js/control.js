@@ -61,5 +61,14 @@ export function controller(base = controlBase()) {
     hold(a, n) { return guard(call(base, token, 'PUT', app(a), { replicas: n })); },
     /** Hands the app back to the gateway's own scaling. */
     release(a) { return guard(call(base, token, 'DELETE', app(a))); },
+    /** Starts a load test against the app: { requests, concurrency, path }. The gateway checks the values. */
+    loadStart(a, opts) {
+      const p = `apps/${encodeURIComponent(a.namespace)}/${encodeURIComponent(a.name)}/loadtest`;
+      return guard(call(base, token, 'POST', p, opts));
+    },
+    /** The load test in progress, or the last one. */
+    loadState() { return guard(call(base, token, 'GET', 'loadtest')); },
+    /** Stops the load test in progress. */
+    loadStop() { return guard(call(base, token, 'DELETE', 'loadtest')); },
   };
 }

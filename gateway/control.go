@@ -61,6 +61,7 @@ func (g *gateway) registerControl(mux *http.ServeMux) {
 	})))
 	mux.Handle("PUT /control/apps/{namespace}/{name}/replicas", g.controlAuth(http.HandlerFunc(g.handleHold)))
 	mux.Handle("DELETE /control/apps/{namespace}/{name}/replicas", g.controlAuth(http.HandlerFunc(g.handleRelease)))
+	g.registerLoadTest(mux)
 }
 
 // controlAuth checks the bearer token and refuses cross-site browser requests.

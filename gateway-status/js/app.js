@@ -4,6 +4,7 @@ import { showCpu, fmtMem } from './units.js';
 import { pickSource, staticSource } from './source.js';
 import { t, fmtNum, fmtTime, manualUrl, applyStatic, mountSwitcher } from './i18n.js';
 import { controller } from './control.js';
+import { loadTestUI } from './loadtest.js';
 
 const $ = (id) => document.getElementById(id);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -267,6 +268,10 @@ const sameOrigin = (u) => { try { return new URL(u, location.href).origin === lo
 const ctlOffered = (st) => ctl.available && st.gateway.controls && source.kind === 'live' && sameOrigin(source.url);
 const ctlShown = (st) => ctlOffered(st) && ctl.unlocked;
 const baseOf = (a) => a.manualReplicas ?? a.desiredReplicas;
+const lt = loadTestUI(ctl, {
+  onAuthLost: () => { ctlSay(t('ctl.err.token'), true); if (last) render(last); },
+  redraw: () => { if (last) render(last); },
+});
 
 function ctlCell(a, st) {
   if (!ctlShown(st)) return '<td class="ctl"></td>';
@@ -278,6 +283,7 @@ function ctlCell(a, st) {
     + btn('up', '+', t('ctl.up', { app: a.name, n: Math.min(max, n + 1) }), n >= max)
     + btn('stop', t('ctl.stop'), t('ctl.stop.aria', { app: a.name }), a.manualReplicas === 0)
     + (a.manualReplicas != null ? btn('auto', t('ctl.auto'), t('ctl.auto.aria', { app: a.name }), false) : '')
+    + `<span class="ctl-gap"></span>${lt.button(a)}`
     + '</span></td>';
 }
 
@@ -286,7 +292,8 @@ function drawControls(st) {
   $('unlock').hidden = !offered;
   $('unlock').textContent = t(ctl.unlocked ? 'btn.lock' : 'btn.unlock');
   document.querySelector('table.stack').classList.toggle('ctl-on', ctlShown(st));
-  if (!ctlShown(st)) $('ctl-msg').hidden = true;
+  if (ctlShown(st)) lt.shown();
+  else { $('ctl-msg').hidden = true; lt.hide(); }
 }
 
 function ctlSay(msg, bad = false) {
@@ -323,12 +330,14 @@ $('rows').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-act]'), row = b?.closest('.ctl-row');
   if (!b || !row || !last) return;
   const a = last.apps.find((x) => x.namespace === row.dataset.ns && x.name === row.dataset.name);
-  if (a) void act(a, b.dataset.act);
+  if (!a) return;
+  if (b.dataset.act === 'load') lt.open(a); else void act(a, b.dataset.act);
 });
 
 $('unlock').addEventListener('click', () => {
   if (ctl.unlocked) {
     ctl.lock();
+    lt.reset();
     ctlSay('');
     if (last) render(last);
     return;

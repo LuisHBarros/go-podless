@@ -7,10 +7,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/LuisHBarros/go-podless/loadtest/bench"
 )
 
 func TestIsLocalHost(t *testing.T) {
@@ -87,179 +87,31 @@ func TestParseConfigRejectsBadValues(t *testing.T) {
 	}
 }
 
-func TestPercentile(t *testing.T) {
-	var d []time.Duration
-	for i := 1; i <= 100; i++ {
-		d = append(d, time.Duration(i)*time.Millisecond)
-	}
-	for p, want := range map[float64]time.Duration{50: 50 * time.Millisecond, 95: 95 * time.Millisecond, 99: 99 * time.Millisecond, 100: 100 * time.Millisecond} {
-		if got := percentile(d, p); got != want {
-			t.Errorf("p%v = %v, want %v", p, got, want)
-		}
-	}
-	if got := percentile([]time.Duration{7}, 99); got != 7 {
-		t.Errorf("single value: got %v", got)
-	}
-	if got := percentile(nil, 50); got != 0 {
-		t.Errorf("empty: got %v", got)
-	}
-}
-
-func testConfig(t *testing.T, rawURL string, n, c int) config {
-	t.Helper()
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return config{URL: u, Method: http.MethodGet, Total: n, Concurrency: c, Timeout: 5 * time.Second}
-}
-
-// The first request is sent alone and timed apart from the rest, like a cold
-// start through the gateway; concurrency never goes above -c; the Host header
-// is the one asked for; statuses are counted per code.
-func TestRunAgainstServer(t *testing.T) {
-	const total, conc = 500, 8
-	var (
-		inFlight, maxInFlight, count atomic.Int64
-		hostMu                       sync.Mutex
-		hosts                        = map[string]int{}
-	)
+// The command prints status counts, the first request and the percentiles, and its progress
+// lines count every finished request.
+func TestRunWithProgressAndSummary(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n := count.Add(1)
-		cur := inFlight.Add(1)
-		defer inFlight.Add(-1)
-		for {
-			m := maxInFlight.Load()
-			if cur <= m || maxInFlight.CompareAndSwap(m, cur) {
-				break
-			}
-		}
-		hostMu.Lock()
-		hosts[r.Host]++
-		hostMu.Unlock()
-		if n == 1 {
-			time.Sleep(150 * time.Millisecond) // the app waking up
-		}
-		if n%50 == 0 {
-			http.Error(w, "busy", http.StatusServiceUnavailable)
-			return
-		}
 		time.Sleep(time.Millisecond)
 		io.WriteString(w, "hello")
 	}))
 	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	cfg := config{Config: bench.Config{URL: u, Host: "books.site.com", Method: http.MethodGet, Total: 300, Concurrency: 4, Timeout: 5 * time.Second}, Progress: 20 * time.Millisecond}
 
-	cfg := testConfig(t, srv.URL+"/healthz", total, conc)
-	cfg.Host = "books.site.com"
-	res := run(context.Background(), cfg, newClient(cfg), nil)
-
-	if res.sent != total {
-		t.Fatalf("sent %d, want %d", res.sent, total)
+	var progress strings.Builder
+	res := runWithProgress(context.Background(), cfg, &progress)
+	if res.Sent != 300 || res.Failed() != 0 {
+		t.Fatalf("sent %d, failed %d", res.Sent, res.Failed())
 	}
-	if res.statuses[200] != 490 || res.statuses[503] != 10 {
-		t.Fatalf("statuses = %v", res.statuses)
-	}
-	if res.failed() != 10 {
-		t.Fatalf("failed = %d, want 10", res.failed())
-	}
-	if res.first.status != 200 || res.first.latency < 150*time.Millisecond {
-		t.Fatalf("first request = %+v, want 200 after the 150ms wake-up", res.first)
-	}
-	if len(res.latencies) != total-1 {
-		t.Fatalf("%d latencies, want %d", len(res.latencies), total-1)
-	}
-	if got := maxInFlight.Load(); got > conc {
-		t.Fatalf("%d requests in flight, limit was %d", got, conc)
-	}
-	if hosts["books.site.com"] != total || len(hosts) != 1 {
-		t.Fatalf("Host headers seen: %v", hosts)
-	}
-	if res.bytes != 490*5+10*int64(len("busy\n")) {
-		t.Fatalf("bytes = %d", res.bytes)
+	if !strings.Contains(progress.String(), "/300 done") {
+		t.Errorf("no progress line: %q", progress.String())
 	}
 
 	var out strings.Builder
-	res.print(&out)
-	for _, want := range []string{"500 sent, 490 ok", "HTTP 200  490", "HTTP 503  10", "First      HTTP 200", "p50", "p99", "req/s"} {
+	printSummary(&out, res)
+	for _, want := range []string{"300 sent, 300 ok", "HTTP 200  300", "First      HTTP 200", "p50", "p99", "req/s"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("summary misses %q:\n%s", want, out.String())
 		}
-	}
-}
-
-func TestRunRampStaggersWorkers(t *testing.T) {
-	var inFlight, maxEarly atomic.Int64
-	start := time.Now()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cur := inFlight.Add(1)
-		defer inFlight.Add(-1)
-		if time.Since(start) < 100*time.Millisecond && cur > maxEarly.Load() {
-			maxEarly.Store(cur)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}))
-	defer srv.Close()
-
-	cfg := testConfig(t, srv.URL, 200, 10)
-	cfg.Ramp = time.Second // one more worker every 100ms
-	res := run(context.Background(), cfg, newClient(cfg), nil)
-	if res.sent != 200 || res.failed() != 0 {
-		t.Fatalf("sent %d, failed %d", res.sent, res.failed())
-	}
-	if got := maxEarly.Load(); got > 2 {
-		t.Fatalf("%d requests in flight during the first 100ms of a 1s ramp", got)
-	}
-}
-
-func TestRunStopsWhenCanceled(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(5 * time.Millisecond)
-	}))
-	defer srv.Close()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
-	defer cancel()
-	cfg := testConfig(t, srv.URL, 1_000_000, 4)
-	res := run(ctx, cfg, newClient(cfg), nil)
-	if !res.interrupted {
-		t.Fatal("run was not marked as interrupted")
-	}
-	if res.sent == 0 || res.sent >= cfg.Total {
-		t.Fatalf("sent %d", res.sent)
-	}
-	if res.failed() != 0 {
-		t.Fatalf("canceled requests counted as failures: %v", res.errors)
-	}
-}
-
-func TestRunCountsTransportErrors(t *testing.T) {
-	srv := httptest.NewServer(http.NotFoundHandler())
-	addr := srv.URL
-	srv.Close() // nothing listens there any more
-
-	cfg := testConfig(t, addr, 20, 4)
-	res := run(context.Background(), cfg, newClient(cfg), nil)
-	if res.sent != 20 || res.errors["connection refused"] != 20 {
-		t.Fatalf("sent %d, errors %v", res.sent, res.errors)
-	}
-	if res.first.err != "connection refused" {
-		t.Fatalf("first = %+v", res.first)
-	}
-}
-
-func TestRunDoesNotFollowRedirects(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/" {
-			http.Redirect(w, r, "/elsewhere", http.StatusFound)
-			return
-		}
-		t.Errorf("redirect was followed to %s", r.URL.Path)
-	}))
-	defer srv.Close()
-
-	cfg := testConfig(t, srv.URL+"/", 10, 2)
-	res := run(context.Background(), cfg, newClient(cfg), nil)
-	if res.statuses[http.StatusFound] != 10 || res.failed() != 0 {
-		t.Fatalf("statuses %v", res.statuses)
 	}
 }

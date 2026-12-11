@@ -23,18 +23,14 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/LuisHBarros/go-podless/loadtest/bench"
 )
 
 type config struct {
-	URL         *url.URL
-	Host        string
-	Method      string
-	Total       int
-	Concurrency int
-	Ramp        time.Duration
-	Timeout     time.Duration
+	bench.Config
 	AllowPublic bool
-	Progress    time.Duration
+	Progress    time.Duration // how often to print progress (0 = never)
 }
 
 func parseConfig(args []string, stderr io.Writer) (config, error) {
@@ -117,19 +113,6 @@ func isLocalHost(host string) bool {
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
 }
 
-func newClient(cfg config) *http.Client {
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.MaxIdleConns = cfg.Concurrency
-	tr.MaxIdleConnsPerHost = cfg.Concurrency
-	tr.MaxConnsPerHost = 0
-	return &http.Client{
-		Transport: tr,
-		Timeout:   cfg.Timeout,
-		// Measure the response the gateway gave, not the page a redirect leads to.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-}
-
 func main() {
 	cfg, err := parseConfig(os.Args[1:], os.Stderr)
 	if errors.Is(err, flag.ErrHelp) {
@@ -150,9 +133,9 @@ func main() {
 	fmt.Fprintf(os.Stderr, "loadtest: %d × %s %s (Host: %s), %d in flight, ramp %s. Ctrl-C stops early.\n",
 		cfg.Total, cfg.Method, cfg.URL, host, cfg.Concurrency, cfg.Ramp)
 
-	res := run(ctx, cfg, newClient(cfg), os.Stderr)
-	res.print(os.Stdout)
-	if res.failed() > 0 || res.interrupted {
+	res := runWithProgress(ctx, cfg, os.Stderr)
+	printSummary(os.Stdout, res)
+	if res.Failed() > 0 || res.Interrupted {
 		os.Exit(2)
 	}
 }

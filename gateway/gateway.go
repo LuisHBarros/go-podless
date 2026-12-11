@@ -143,6 +143,13 @@ type gateway struct {
 	warned map[string]string // Deployment → last warning, to avoid repeating it in the log
 
 	authFailures failureLog // rejected /control/ tokens, logged at most once a minute
+
+	load loadTester // load tests started from the dashboard (loadtest.go)
+	// loadTarget overrides the address load tests are sent to; nil means the gateway's own app
+	// port on the loopback address. Set in tests.
+	loadTarget *url.URL
+	// ctx ends when the gateway shuts down. Set by main; nil means never.
+	ctx context.Context
 }
 
 func newGateway(cfg config, k8s kubernetes.Interface, cc *clusterCache, mc *metricsCache) *gateway {
