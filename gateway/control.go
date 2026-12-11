@@ -76,7 +76,7 @@ func (g *gateway) controlAuth(next http.Handler) http.Handler {
 		// Comparing hashes keeps the comparison constant-time and hides the token's length.
 		sum := sha256.Sum256([]byte(strings.TrimSpace(got)))
 		if !ok || subtle.ConstantTimeCompare(sum[:], want[:]) != 1 {
-			g.authFailures.note(r)
+			g.authFailures.note()
 			w.Header().Set("WWW-Authenticate", `Bearer realm="go-podless"`)
 			controlError(w, http.StatusUnauthorized, "missing or wrong control token")
 			return
@@ -120,7 +120,7 @@ func (g *gateway) handleHold(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	if err := g.holdAt(ctx, a, n); err != nil {
-		log.Printf("%s: manual scale to %d from %s failed: %v", a.key(), n, r.RemoteAddr, err)
+		log.Printf("%s: manual scale to %d failed: %v", a.key(), n, err)
 		status, msg := http.StatusBadGateway, "Kubernetes did not accept the change"
 		switch {
 		case apierrors.IsForbidden(err):
@@ -133,7 +133,7 @@ func (g *gateway) handleHold(w http.ResponseWriter, r *http.Request) {
 		controlError(w, status, msg)
 		return
 	}
-	log.Printf("%s: held at %d by hand (from %s)", a.key(), n, r.RemoteAddr)
+	log.Printf("%s: held at %d by hand", a.key(), n)
 	writeJSON(w, holdResponse{Namespace: a.namespace, Name: a.name, Hold: &n})
 }
 
@@ -143,7 +143,7 @@ func (g *gateway) handleRelease(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if g.release(a) {
-		log.Printf("%s: hold released by hand (from %s); scaling on its own again", a.key(), r.RemoteAddr)
+		log.Printf("%s: hold released by hand; scaling on its own again", a.key())
 	}
 	writeJSON(w, holdResponse{Namespace: a.namespace, Name: a.name})
 }
@@ -210,13 +210,14 @@ type failureLog struct {
 	missed int
 }
 
-func (f *failureLog) note(r *http.Request) {
+func (f *failureLog) note() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.missed++
 	if time.Since(f.last) < time.Minute {
 		return
 	}
-	log.Printf("control: rejected %d request(s) with a missing or wrong token; latest from %s to %s %s", f.missed, r.RemoteAddr, r.Method, r.URL.Path)
+	// Nothing taken from the request goes into the log, so a caller cannot forge log lines.
+	log.Printf("control: rejected %d request(s) with a missing or wrong token", f.missed)
 	f.last, f.missed = time.Now(), 0
 }
