@@ -25,12 +25,13 @@
 kind: Deployment
 metadata:
   name: books
+  namespace: books
   labels:
     gateway: enabled                       # opt in
   annotations:
     gateway/host: books.site.com
     gateway/port: "8000"
-    gateway/replicas: "3"
+    gateway/replicas: "4"
     kubernetes.io/description: "Book catalog (FastAPI)"
 spec:
   replicas: 0                              # start asleep
@@ -40,13 +41,14 @@ apiVersion: v1
 kind: Service
 metadata:
   name: books                              # same name as the Deployment
+  namespace: books
 spec:
   selector:
     app: books
   ports:
     - port: 8000
       targetPort: 8000</code></pre>
-<p>Apply it, and within a moment the gateway logs <code>default/books: published at books.site.com → …</code>. Done.</p>
+<p>Apply it, and within a moment the gateway logs <code>books/books: published at books.site.com → …</code>. Done.</p>
 <h2>The annotations</h2>
 <table>
 <thead><tr><th>Annotation</th><th>Required</th><th>What it does</th></tr></thead>
@@ -69,7 +71,7 @@ spec:
 <li>another app already took that hostname;</li>
 <li>its selector is invalid.</li>
 </ul>
-<p>Look for lines like <code>missing gateway/host and gateway/port annotations; ignored</code> or <code>host books.site.com already belongs to default/books; ignored</code> in <code>kubectl logs deploy/gateway</code>.</p>
+<p>Look for lines like <code>missing gateway/host and gateway/port annotations; ignored</code> or <code>host books.site.com already belongs to books/books; ignored</code> in <code>kubectl logs deploy/gateway</code>.</p>
 <aside class="note"><p>The app must live in a namespace the gateway watches. That's only <code>default</code> out of the box. See <a href="namespaces.html">More namespaces</a>.</p></aside>
 </article>
 </main>

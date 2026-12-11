@@ -37,7 +37,7 @@ func TestLoadTestThroughGateway(t *testing.T) {
 	srv := controlServer(t, h)
 
 	_, st := control(t, srv, http.MethodGet, "/control/loadtest", testToken, "")
-	if st["state"] != "idle" || st["maxRequests"] != float64(maxLoadRequests) {
+	if st["state"] != "idle" || st["maxRequests"] != nil || st["maxSeconds"] != float64(maxLoadDuration/time.Second) {
 		t.Fatalf("before any run: %v", st)
 	}
 
@@ -98,7 +98,7 @@ func TestLoadTestRefusesBadInput(t *testing.T) {
 		{"/control/apps/kube-system/coredns/loadtest", testToken, `{"requests":10}`, http.StatusNotFound},
 		{loadPath, testToken, `{"requests":0}`, http.StatusBadRequest},
 		{loadPath, testToken, `{"requests":-5}`, http.StatusBadRequest},
-		{loadPath, testToken, `{"requests":100001}`, http.StatusBadRequest},
+		{loadPath, testToken, `{"requests":99999999999999999999}`, http.StatusBadRequest}, // past int64
 		{loadPath, testToken, `{"requests":1.5}`, http.StatusBadRequest},
 		{loadPath, testToken, `{"requests":"10"}`, http.StatusBadRequest},
 		{loadPath, testToken, `{"requests":10,"concurrency":201}`, http.StatusBadRequest},
@@ -141,7 +141,7 @@ func TestLoadTestOneAtATimeAndStop(t *testing.T) {
 	h.g.loadTarget, _ = url.Parse(target.URL + "/")
 	srv := controlServer(t, h)
 
-	if resp, _ := control(t, srv, http.MethodPost, loadPath, testToken, `{"requests":100000,"concurrency":2}`); resp.StatusCode != http.StatusAccepted {
+	if resp, _ := control(t, srv, http.MethodPost, loadPath, testToken, `{"requests":10000000,"concurrency":2}`); resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("first run: %d", resp.StatusCode)
 	}
 	if resp, _ := control(t, srv, http.MethodPost, loadPath, testToken, `{"requests":10}`); resp.StatusCode != http.StatusConflict {
@@ -156,7 +156,7 @@ func TestLoadTestOneAtATimeAndStop(t *testing.T) {
 	}
 	st := waitLoad(t, srv)
 	res := st["result"].(map[string]any)
-	if st["state"] != "stopped" || res["interrupted"] != true || res["sent"].(float64) < 1 || res["sent"].(float64) >= 100000 || res["failed"] != float64(0) {
+	if st["state"] != "stopped" || res["interrupted"] != true || res["sent"].(float64) < 1 || res["sent"].(float64) >= 10000000 || res["failed"] != float64(0) {
 		t.Fatalf("after stop: %v", st)
 	}
 	// Free again.

@@ -28,9 +28,9 @@ ok
 $ curl -s localhost:30081/status
 {
   "generatedAt": "2026-12-09T00:23:27Z",
-  "gateway": { "namespaces": ["default"], "nodePort": 30080, "idleTimeoutSeconds": 600, "discoveryIntervalSeconds": 15 },
+  "gateway": { "namespaces": ["default", "books"], "nodePort": 30080, "idleTimeoutSeconds": 600, "discoveryIntervalSeconds": 15 },
   "apps": [
-    { "name": "books", "namespace": "default", "host": "books.site.com", "port": 8000,
+    { "name": "books", "namespace": "books", "host": "books.site.com", "port": 8000,
       "state": "stopped", "readyReplicas": 0, "desiredReplicas": 0, … }
   ]
 }</code></pre>
@@ -40,7 +40,7 @@ $ curl -s localhost:30081/status
 <h2>The full cycle</h2>
 <p><a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/test-scale.sh"><code>test-scale.sh</code></a> runs it end to end:</p>
 <pre><code>gateway/deploy/test-scale.sh [replicas] [requests] [concurrency]
-# defaults: 3 replicas, 300 requests, 20 in parallel</code></pre>
+# defaults: 4 replicas, 300 requests, 20 in parallel</code></pre>
 <ol>
 <li>sets <code>gateway/replicas=N</code> on the Deployment;</li>
 <li>scales the app to 0 and waits for its pods to go away;</li>
@@ -54,7 +54,7 @@ $ curl -s localhost:30081/status
 <thead><tr><th>Variable</th><th>Default</th></tr></thead>
 <tbody>
 <tr><td><code>APP</code></td><td><code>books</code></td></tr>
-<tr><td><code>NS</code></td><td><code>default</code></td></tr>
+<tr><td><code>NS</code></td><td><code>books</code></td></tr>
 <tr><td><code>HOST</code></td><td><code>books.site.com</code></td></tr>
 <tr><td><code>GATEWAY</code></td><td><code>http://localhost:30080</code></td></tr>
 <tr><td><code>ADMIN</code></td><td><code>http://localhost:30081</code></td></tr>

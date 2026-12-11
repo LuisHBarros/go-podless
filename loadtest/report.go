@@ -74,10 +74,10 @@ func printSummary(w io.Writer, r *bench.Result) {
 		first = "error: " + r.First.Err
 	}
 	fmt.Fprintf(w, "First      %s in %s (the cold start, if the app was at 0 replicas)\n", first, round(r.First.Latency))
-	if n := len(r.Latencies); n > 0 {
+	if r.Measured > 0 {
 		fmt.Fprintf(w, "Latency    p50 %s  p95 %s  p99 %s  max %s  (%d requests after the first)\n",
 			round(r.Percentile(50)), round(r.Percentile(95)),
-			round(r.Percentile(99)), round(r.Latencies[n-1]), n)
+			round(r.Percentile(99)), round(r.Max), r.Measured)
 		fmt.Fprintf(w, "Throughput %.0f req/s over %s with %d in flight\n",
 			r.Throughput(), round(r.LoadElapsed), r.Config.Concurrency)
 	}

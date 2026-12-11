@@ -30,7 +30,7 @@
 <tr><td><code>GET /control/session</code></td><td><code>204</code> when the control token is right.</td></tr>
 <tr><td><code>PUT /control/apps/{namespace}/{name}/replicas</code></td><td>Body <code>{"replicas": N}</code>, 0 to 10: scales the app to N and holds it there.</td></tr>
 <tr><td><code>DELETE /control/apps/{namespace}/{name}/replicas</code></td><td>Releases the hold, so the gateway scales the app on its own again.</td></tr>
-<tr><td><code>POST /control/apps/{namespace}/{name}/loadtest</code></td><td>Body <code>{"requests": N}</code>, 1 to 100000 (default 1000), with optional <code>concurrency</code> (1 to 200), <code>rampSeconds</code> (0 to 60) and <code>path</code>: the gateway load-tests the app through its own app port. <code>409</code> while a run goes.</td></tr>
+<tr><td><code>POST /control/apps/{namespace}/{name}/loadtest</code></td><td>Body <code>{"requests": N}</code>, 1 or more with no upper limit (default 1000; a run stops after 15 minutes), with optional <code>concurrency</code> (1 to 200), <code>rampSeconds</code> (0 to 60) and <code>path</code>: the gateway load-tests the app through its own app port. <code>409</code> while a run goes.</td></tr>
 <tr><td><code>GET /control/loadtest</code></td><td>The run in progress, or the last one, with its result.</td></tr>
 <tr><td><code>DELETE /control/loadtest</code></td><td>Stops the run in progress and keeps what it measured.</td></tr>
 </tbody>

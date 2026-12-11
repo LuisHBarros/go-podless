@@ -1,15 +1,61 @@
-# Example app published by the gateway. The Service has the same name as the Deployment.
+# Example app published by the gateway, in a namespace of its own so its limits apply to it alone.
+# The books namespace and the gateway's Role in it come from rbac.yaml; this file adds the limits
+# for the namespace and its pods, then the app. The Service has the same name as the Deployment.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: books
+---
+# Per-pod limits: every container in books gets these defaults when it sets none, and none may
+# ask for more than the max. One container per pod, so the pod max matches.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: books-limits
+  namespace: books
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 256Mi
+      defaultRequest:
+        cpu: 100m
+        memory: 64Mi
+      max:
+        cpu: 500m
+        memory: 256Mi
+    - type: Pod
+      max:
+        cpu: 500m
+        memory: 256Mi
+---
+# Namespace limits: the 4 pods books wakes with, plus one for a rolling update. Holding more than
+# 5 replicas from the dashboard leaves the extra pods unscheduled (FailedCreate on the ReplicaSet).
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: books-quota
+  namespace: books
+spec:
+  hard:
+    pods: "5"
+    requests.cpu: 500m
+    requests.memory: 320Mi
+    limits.cpu: 2500m
+    limits.memory: 1280Mi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: books
-  namespace: default
+  namespace: books
   labels:
     gateway: enabled
   annotations:
     gateway/host: books.site.com
     gateway/port: "8000"
-    gateway/replicas: "3"   # optional: replicas on wake-up (default 1, max 10)
+    gateway/replicas: "4"   # optional: replicas on wake-up (default 1, max 10)
     kubernetes.io/description: "Book catalog (FastAPI)"   # optional: shown on the dashboard
 spec:
   replicas: 0
@@ -32,6 +78,9 @@ spec:
               port: 8000
             periodSeconds: 1
           resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
             limits:
               cpu: 500m
               memory: 256Mi
@@ -40,7 +89,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: books
-  namespace: default
+  namespace: books
 spec:
   selector:
     app: books
