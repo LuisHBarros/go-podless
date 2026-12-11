@@ -151,12 +151,11 @@ func (g *gateway) handleLoadStart(w http.ResponseWriter, r *http.Request) {
 		controlError(w, http.StatusBadRequest, msg)
 		return
 	}
-	run, ok := g.load.start(g.runContext(), a, cfg)
-	if !ok {
+	if !g.load.start(a, cfg) {
 		controlError(w, http.StatusConflict, "a load test is already running; stop it or wait for it to finish")
 		return
 	}
-	log.Printf("%s: load test started by hand: %d requests, %d in flight", a.key(), run.requests, run.concurrency)
+	log.Printf("%s: load test started by hand", a.key())
 	w.Header().Set(headerContentType, jsonContentType)
 	w.WriteHeader(http.StatusAccepted)
 	_ = json.NewEncoder(w).Encode(g.load.state())
@@ -252,23 +251,15 @@ func (g *gateway) loadBase() (*url.URL, error) {
 	return &url.URL{Scheme: "http", Host: net.JoinHostPort(host, port), Path: "/"}, nil
 }
 
-// runContext ends when the gateway shuts down, so a run does not outlive it.
-func (g *gateway) runContext() context.Context {
-	if g.ctx != nil {
-		return g.ctx
-	}
-	return context.Background()
-}
-
 // start begins a run unless one is going. It reports false when one is.
-func (l *loadTester) start(parent context.Context, a *app, cfg bench.Config) (*loadRun, bool) {
+func (l *loadTester) start(a *app, cfg bench.Config) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.last != nil && l.last.finished.IsZero() {
-		return nil, false
+		return false
 	}
 	l.ids++
-	ctx, cancel := context.WithTimeout(parent, maxLoadDuration)
+	ctx, cancel := context.WithTimeout(context.Background(), maxLoadDuration)
 	run := &loadRun{
 		id: l.ids, namespace: a.namespace, name: a.name, host: cfg.Host,
 		path: cfg.URL.RequestURI(), requests: cfg.Total, concurrency: cfg.Concurrency, ramp: cfg.Ramp,
@@ -286,7 +277,7 @@ func (l *loadTester) start(parent context.Context, a *app, cfg bench.Config) (*l
 		l.mu.Unlock()
 		log.Printf("%s/%s: load test finished: %d sent, %d failed", run.namespace, run.name, res.Sent, res.Failed())
 	}()
-	return run, true
+	return true
 }
 
 // stop cancels the run in progress. It reports whether there was one.

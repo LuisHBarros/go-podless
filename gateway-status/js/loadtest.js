@@ -71,9 +71,8 @@ export function loadTestUI(ctl, { onAuthLost, redraw }) {
 
   /** The button for one app's row. Disabled while any run goes, since the gateway runs one at a time. */
   function button(a) {
-    const busy = running();
-    return `<button type="button" data-act="load" aria-label="${esc(t('lt.btn.aria', { app: a.name }))}"`
-      + `${busy ? ` disabled title="${esc(t('lt.busy'))}"` : ''}>${esc(t('lt.btn'))}</button>`;
+    const busy = running() ? ' disabled title="' + esc(t('lt.busy')) + '"' : '';
+    return `<button type="button" data-act="load" aria-label="${esc(t('lt.btn.aria', { app: a.name }))}"${busy}>${esc(t('lt.btn'))}</button>`;
   }
 
   /** Called whenever the table is drawn with the controls shown: draws the panel, and loads the last run once. */
@@ -145,49 +144,28 @@ export function loadTestUI(ctl, { onAuthLost, redraw }) {
   let drawn = ''; // the panel's markup, so an unchanged panel is not rebuilt (that would drop focus from Stop)
   function draw() {
     const box = $('lt');
-    const html = !ctl.unlocked || !state || state.state === 'idle' ? ''
-      : head(state) + (state.state === 'running' ? progress(state) : result(state));
+    let html = '';
+    if (ctl.unlocked && state && state.state !== 'idle') {
+      html = head(state) + (state.state === 'running' ? progress(state) : result(state));
+    }
     box.hidden = !html;
     if (html !== drawn) { box.innerHTML = html; drawn = html; }
   }
 
   function head(s) {
     const tone = { running: 'wake', done: 'run', stopped: 'stop' }[s.state];
-    const asked = stopping === s.id;
-    const stopBtn = s.state === 'running'
-      ? `<button type="button" data-lt="stop"${asked ? ' disabled' : ''}>${esc(t(asked ? 'lt.stopping' : 'lt.stop'))}</button>` : '';
+    const label = t(`lt.state.${s.state}`);
     return `<div class="lt-head"><h3>${esc(t('lt.head', { app: s.name }))}</h3>`
-      + `<span class="chip c-${tone}">${esc(t(`lt.state.${s.state}`))}</span>${stopBtn}</div>`
+      + `<span class="chip c-${tone}">${esc(label)}</span>${stopButton(s)}</div>`
       + `<p class="lt-what muted">${esc(t('lt.what', { n: n0(s.requests), c: n0(s.concurrency), host: s.host, path: s.path }))}</p>`;
   }
 
-  function progress(s) {
-    const pct = s.requests ? (s.done / s.requests) * 100 : 0;
-    const rate = s.elapsedSeconds > 0 ? s.done / s.elapsedSeconds : 0;
-    return `<div class="lt-bar"><span class="meter"><i style="width:${Math.max(1, Math.min(100, pct)).toFixed(1)}%"></i></span>`
-      + `<span class="num">${esc(t('lt.progress', { done: n0(s.done), total: n0(s.requests) }))}</span></div>`
-      + `<p class="muted">${esc(t('lt.running', { t: clock(s.elapsedSeconds), rps: n0(rate) }))}</p>`;
-  }
-
-  function result(s) {
-    const r = s.result;
-    if (!r) return '';
-    const codes = Object.entries(r.statuses).sort(([a], [b]) => a - b)
-      .map(([code, n]) => `<span class="chip ${code < 400 ? 'c-run' : 'c-wake'}">HTTP ${esc(code)} · ${esc(n0(n))}</span>`);
-    const errs = Object.entries(r.errors).sort(([, a], [, b]) => b - a)
-      .map(([kind, n]) => `<span class="chip c-wake">${esc(kind)} · ${esc(n0(n))}</span>`);
-    const first = r.first.error ? t('lt.first.err', { err: r.first.error }) : t('lt.first.ok', { code: r.first.status, t: msTxt(r.first.ms) });
-    const cells = [
-      [t('lt.sent'), t('lt.sent.v', { sent: n0(r.sent), total: n0(s.requests) })],
-      [t('lt.failed'), n0(r.failed), r.failed > 0],
-      [t('lt.first'), first, !!r.first.error || r.first.status >= 400],
-      ['p50', msTxt(r.latencyMs.p50)], ['p95', msTxt(r.latencyMs.p95)], ['p99', msTxt(r.latencyMs.p99)], ['max', msTxt(r.latencyMs.max)],
-      [t('lt.rps'), t('lt.rps.v', { rps: n0(r.requestsPerSecond) })],
-      [t('lt.took'), clock(s.elapsedSeconds)],
-    ];
-    return `<dl class="lt-grid">${cells.map(([k, v, bad]) => `<div><dt>${esc(k)}</dt><dd class="${bad ? 'warn' : ''}">${esc(v)}</dd></div>`).join('')}</dl>`
-      + `<div class="lt-codes">${codes.concat(errs).join('') || `<span class="muted">${esc(t('lt.none'))}</span>`}</div>`
-      + `<p class="muted lt-note">${esc(t('lt.note'))}</p>`;
+  function stopButton(s) {
+    if (s.state !== 'running') return '';
+    const asked = stopping === s.id;
+    const attr = asked ? ' disabled' : '';
+    const label = t(asked ? 'lt.stopping' : 'lt.stop');
+    return `<button type="button" data-lt="stop"${attr}>${esc(label)}</button>`;
   }
 
   $('lt-form').addEventListener('submit', (e) => void submit(e));
@@ -195,4 +173,47 @@ export function loadTestUI(ctl, { onAuthLost, redraw }) {
   $('lt').addEventListener('click', (e) => { if (e.target.closest('button[data-lt="stop"]')) void stop(); });
 
   return { button, open, shown, hide, reset, get running() { return running(); } };
+}
+
+function progress(s) {
+  const pct = s.requests ? (s.done / s.requests) * 100 : 0;
+  const rate = s.elapsedSeconds > 0 ? s.done / s.elapsedSeconds : 0;
+  return `<div class="lt-bar"><span class="meter"><i style="width:${Math.max(1, Math.min(100, pct)).toFixed(1)}%"></i></span>`
+    + `<span class="num">${esc(t('lt.progress', { done: n0(s.done), total: n0(s.requests) }))}</span></div>`
+    + `<p class="muted">${esc(t('lt.running', { t: clock(s.elapsedSeconds), rps: n0(rate) }))}</p>`;
+}
+
+function chip(tone, text) {
+  return `<span class="chip ${tone}">${esc(text)}</span>`;
+}
+
+function firstText(f) {
+  if (f.error) return t('lt.first.err', { err: f.error });
+  return t('lt.first.ok', { code: f.status, t: msTxt(f.ms) });
+}
+
+function cell([k, v, bad]) {
+  const cls = bad ? 'warn' : '';
+  return `<div><dt>${esc(k)}</dt><dd class="${cls}">${esc(v)}</dd></div>`;
+}
+
+function result(s) {
+  const r = s.result;
+  if (!r) return '';
+  const codes = Object.entries(r.statuses).sort(([a], [b]) => a - b)
+    .map(([code, n]) => chip(code < 400 ? 'c-run' : 'c-wake', `HTTP ${code} · ${n0(n)}`));
+  const errs = Object.entries(r.errors).sort(([, a], [, b]) => b - a)
+    .map(([kind, n]) => chip('c-wake', `${kind} · ${n0(n)}`));
+  const cells = [
+    [t('lt.sent'), t('lt.sent.v', { sent: n0(r.sent), total: n0(s.requests) })],
+    [t('lt.failed'), n0(r.failed), r.failed > 0],
+    [t('lt.first'), firstText(r.first), !!r.first.error || r.first.status >= 400],
+    ['p50', msTxt(r.latencyMs.p50)], ['p95', msTxt(r.latencyMs.p95)], ['p99', msTxt(r.latencyMs.p99)], ['max', msTxt(r.latencyMs.max)],
+    [t('lt.rps'), t('lt.rps.v', { rps: n0(r.requestsPerSecond) })],
+    [t('lt.took'), clock(s.elapsedSeconds)],
+  ];
+  const chips = codes.concat(errs).join('') || `<span class="muted">${esc(t('lt.none'))}</span>`;
+  return `<dl class="lt-grid">${cells.map(cell).join('')}</dl>`
+    + `<div class="lt-codes">${chips}</div>`
+    + `<p class="muted lt-note">${esc(t('lt.note'))}</p>`;
 }

@@ -148,8 +148,6 @@ type gateway struct {
 	// loadTarget overrides the address load tests are sent to; nil means the gateway's own app
 	// port on the loopback address. Set in tests.
 	loadTarget *url.URL
-	// ctx ends when the gateway shuts down. Set by main; nil means never.
-	ctx context.Context
 }
 
 func newGateway(cfg config, k8s kubernetes.Interface, cc *clusterCache, mc *metricsCache) *gateway {

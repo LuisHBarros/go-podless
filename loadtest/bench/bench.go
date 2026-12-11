@@ -61,58 +61,24 @@ type Result struct {
 // replicas, then the remaining cfg.Total-1 with cfg.Concurrency workers. With cfg.Ramp > 0 worker i
 // starts at Ramp*i/Concurrency. Canceling ctx stops the run; what was sent is still counted.
 func Run(ctx context.Context, cfg Config, client *http.Client) *Result {
+	r := &runner{ctx: ctx, cfg: cfg, client: client, remaining: int64(cfg.Total - 1)}
 	res := &Result{Config: cfg, Statuses: map[int]int{}, Errors: map[string]int{}}
+	r.res = res
 	start := time.Now()
-	finished := func() {
-		if cfg.Done != nil {
-			cfg.Done.Add(1)
-		}
-	}
 
 	res.First = do(ctx, client, cfg)
 	res.add(res.First)
 	if res.First.Err != ErrCanceled {
-		finished()
+		r.finished()
 	}
 
-	var (
-		issued atomic.Int64 // requests handed to workers, first one excluded
-		mu     sync.Mutex
-		wg     sync.WaitGroup
-	)
-	remaining := int64(cfg.Total - 1)
 	loadStart := time.Now()
-
-	workers := cfg.Concurrency
-	if int64(workers) > remaining {
-		workers = int(remaining)
-	}
-	for i := 0; i < workers; i++ {
-		delay := time.Duration(0)
-		if cfg.Ramp > 0 {
-			delay = cfg.Ramp * time.Duration(i) / time.Duration(cfg.Concurrency)
-		}
+	var wg sync.WaitGroup
+	for i := 0; i < r.workers(); i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if !sleep(ctx, delay) {
-				return
-			}
-			var local []Sample
-			for ctx.Err() == nil && issued.Add(1) <= remaining {
-				s := do(ctx, client, cfg)
-				if s.Err == ErrCanceled {
-					break // stopped mid-request: not a failure of the target
-				}
-				local = append(local, s)
-				finished()
-			}
-			mu.Lock()
-			for _, s := range local {
-				res.add(s)
-				res.Latencies = append(res.Latencies, s.Latency)
-			}
-			mu.Unlock()
+			r.work(r.delay(i))
 		}()
 	}
 	wg.Wait()
@@ -122,6 +88,62 @@ func Run(ctx context.Context, cfg Config, client *http.Client) *Result {
 	res.Interrupted = ctx.Err() != nil && res.Sent < cfg.Total
 	sort.Slice(res.Latencies, func(i, j int) bool { return res.Latencies[i] < res.Latencies[j] })
 	return res
+}
+
+// runner holds what the workers of one Run share.
+type runner struct {
+	ctx       context.Context
+	cfg       Config
+	client    *http.Client
+	remaining int64        // requests for the workers, first one excluded
+	issued    atomic.Int64 // requests handed to workers so far
+	mu        sync.Mutex   // guards res
+	res       *Result
+}
+
+// workers is how many workers to start: never more than there are requests for them.
+func (r *runner) workers() int {
+	if int64(r.cfg.Concurrency) > r.remaining {
+		return int(r.remaining)
+	}
+	return r.cfg.Concurrency
+}
+
+// delay is when worker i starts, spreading the workers over cfg.Ramp.
+func (r *runner) delay(i int) time.Duration {
+	if r.cfg.Ramp <= 0 {
+		return 0
+	}
+	return r.cfg.Ramp * time.Duration(i) / time.Duration(r.cfg.Concurrency)
+}
+
+// finished counts one more request done in cfg.Done, when the caller watches it.
+func (r *runner) finished() {
+	if r.cfg.Done != nil {
+		r.cfg.Done.Add(1)
+	}
+}
+
+// work waits delay, then sends requests until none are left or the run is stopped.
+func (r *runner) work(delay time.Duration) {
+	if !sleep(r.ctx, delay) {
+		return
+	}
+	var local []Sample
+	for r.ctx.Err() == nil && r.issued.Add(1) <= r.remaining {
+		s := do(r.ctx, r.client, r.cfg)
+		if s.Err == ErrCanceled {
+			break // stopped mid-request: not a failure of the target
+		}
+		local = append(local, s)
+		r.finished()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range local {
+		r.res.add(s)
+		r.res.Latencies = append(r.res.Latencies, s.Latency)
+	}
 }
 
 // sleep waits d, or less if ctx ends first. It reports whether ctx is still running.

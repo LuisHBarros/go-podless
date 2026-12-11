@@ -49,7 +49,6 @@ func main() {
 	defer stop()
 
 	g := newGateway(cfg, k8s, nil, newMetricsCache(mc, cfg.MetricsTTL))
-	g.ctx = ctx // load tests stop when the gateway does
 	cc, err := newClusterCache(k8s, cfg.Namespaces, cfg.DiscoveryInterval, g.rebuild)
 	if err != nil {
 		log.Fatal(err)
@@ -98,6 +97,7 @@ func main() {
 
 	<-ctx.Done()
 	log.Print("shutting down")
+	g.load.stop() // a load test does not outlive the gateway
 	shutdown, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	for _, s := range servers {

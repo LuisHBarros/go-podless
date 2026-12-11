@@ -39,39 +39,50 @@ func testConfig(t *testing.T, rawURL string, n, c int) Config {
 	return Config{URL: u, Method: http.MethodGet, Total: n, Concurrency: c, Timeout: 5 * time.Second}
 }
 
+// fakeApp answers like an app behind the gateway: the first request waits for
+// the app to wake up and every 50th gets a 503. It records the most requests
+// in flight at once and the Host headers it saw.
+type fakeApp struct {
+	inFlight, maxInFlight, count atomic.Int64
+	mu                           sync.Mutex
+	hosts                        map[string]int
+}
+
+func (f *fakeApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	n := f.count.Add(1)
+	cur := f.inFlight.Add(1)
+	defer f.inFlight.Add(-1)
+	f.noteInFlight(cur)
+	f.mu.Lock()
+	f.hosts[r.Host]++
+	f.mu.Unlock()
+	if n == 1 {
+		time.Sleep(150 * time.Millisecond) // the app waking up
+	}
+	if n%50 == 0 {
+		http.Error(w, "busy", http.StatusServiceUnavailable)
+		return
+	}
+	time.Sleep(time.Millisecond)
+	io.WriteString(w, "hello")
+}
+
+func (f *fakeApp) noteInFlight(cur int64) {
+	for {
+		m := f.maxInFlight.Load()
+		if cur <= m || f.maxInFlight.CompareAndSwap(m, cur) {
+			return
+		}
+	}
+}
+
 // The first request is sent alone and timed apart from the rest, like a cold
 // start through the gateway; concurrency never goes above -c; the Host header
 // is the one asked for; statuses are counted per code.
 func TestRunAgainstServer(t *testing.T) {
 	const total, conc = 500, 8
-	var (
-		inFlight, maxInFlight, count atomic.Int64
-		hostMu                       sync.Mutex
-		hosts                        = map[string]int{}
-	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n := count.Add(1)
-		cur := inFlight.Add(1)
-		defer inFlight.Add(-1)
-		for {
-			m := maxInFlight.Load()
-			if cur <= m || maxInFlight.CompareAndSwap(m, cur) {
-				break
-			}
-		}
-		hostMu.Lock()
-		hosts[r.Host]++
-		hostMu.Unlock()
-		if n == 1 {
-			time.Sleep(150 * time.Millisecond) // the app waking up
-		}
-		if n%50 == 0 {
-			http.Error(w, "busy", http.StatusServiceUnavailable)
-			return
-		}
-		time.Sleep(time.Millisecond)
-		io.WriteString(w, "hello")
-	}))
+	app := &fakeApp{hosts: map[string]int{}}
+	srv := httptest.NewServer(app)
 	defer srv.Close()
 
 	cfg := testConfig(t, srv.URL+"/healthz", total, conc)
@@ -80,6 +91,21 @@ func TestRunAgainstServer(t *testing.T) {
 	cfg.Done = &done
 	res := Run(context.Background(), cfg, NewClient(cfg))
 
+	checkCounts(t, res, total, done.Load())
+	if res.First.Status != 200 || res.First.Latency < 150*time.Millisecond {
+		t.Fatalf("first request = %+v, want 200 after the 150ms wake-up", res.First)
+	}
+	if got := app.maxInFlight.Load(); got > conc {
+		t.Fatalf("%d requests in flight, limit was %d", got, conc)
+	}
+	if app.hosts["books.site.com"] != total || len(app.hosts) != 1 {
+		t.Fatalf("Host headers seen: %v", app.hosts)
+	}
+}
+
+// checkCounts checks the totals of a fakeApp run of total requests.
+func checkCounts(t *testing.T, res *Result, total int, done int64) {
+	t.Helper()
 	if res.Sent != total {
 		t.Fatalf("sent %d, want %d", res.Sent, total)
 	}
@@ -89,20 +115,11 @@ func TestRunAgainstServer(t *testing.T) {
 	if res.Failed() != 10 {
 		t.Fatalf("failed = %d, want 10", res.Failed())
 	}
-	if res.First.Status != 200 || res.First.Latency < 150*time.Millisecond {
-		t.Fatalf("first request = %+v, want 200 after the 150ms wake-up", res.First)
-	}
-	if done.Load() != total {
-		t.Fatalf("Done counted %d, want %d", done.Load(), total)
+	if done != int64(total) {
+		t.Fatalf("Done counted %d, want %d", done, total)
 	}
 	if len(res.Latencies) != total-1 {
 		t.Fatalf("%d latencies, want %d", len(res.Latencies), total-1)
-	}
-	if got := maxInFlight.Load(); got > conc {
-		t.Fatalf("%d requests in flight, limit was %d", got, conc)
-	}
-	if hosts["books.site.com"] != total || len(hosts) != 1 {
-		t.Fatalf("Host headers seen: %v", hosts)
 	}
 	if res.Bytes != 490*5+10*int64(len("busy\n")) {
 		t.Fatalf("bytes = %d", res.Bytes)
