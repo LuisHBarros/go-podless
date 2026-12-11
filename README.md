@@ -82,12 +82,13 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: books
+  namespace: books                         # its own namespace, with its own limits (below)
   labels:
     gateway: enabled                       # opt in
   annotations:
     gateway/host: books.site.com
     gateway/port: "8000"
-    gateway/replicas: "3"
+    gateway/replicas: "4"
     kubernetes.io/description: "Book catalog (FastAPI)"
 spec:
   replicas: 0                              # start asleep
@@ -97,6 +98,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: books                              # same name as the Deployment
+  namespace: books
 spec:
   selector:
     app: books
@@ -117,6 +119,19 @@ gets one warning until the Deployment changes. The gateway decides that a pod is
 Deployment's `readyReplicas`, so a readinessProbe controls when the first request is forwarded.
 Setting `resources.limits` lets the dashboard show usage against the limit.
 
+The example runs in a `books` namespace of its own, which `rbac.yaml` creates together with the
+gateway's Role there, and `gateway.yaml` lists in `GATEWAY_NAMESPACES`. `example-app.yaml` caps it at
+two levels:
+
+- **Per pod** (`LimitRange books-limits`): at most 500m CPU and 256 MiB; a container that sets
+  nothing gets those limits and a 100m / 64 MiB request.
+- **Per namespace** (`ResourceQuota books-quota`): 5 pods, 2.5 CPU and 1280 MiB of limits, 500m CPU
+  and 320 MiB of requests. That fits the 4 pods it wakes with, plus one for a rolling update.
+  Holding more replicas from the dashboard leaves the extra pods unscheduled.
+
+To publish an app in another namespace, add it to `GATEWAY_NAMESPACES` and repeat the Role and
+RoleBinding from `rbac.yaml` there.
+
 ### 3. Try it
 
 These ran against a kind cluster with the gateway deployed and `books` asleep:
@@ -129,9 +144,9 @@ ok
 $ curl -s localhost:30081/status
 {
   "generatedAt": "2026-12-09T00:23:27Z",
-  "gateway": { "namespaces": ["default"], "nodePort": 30080, "idleTimeoutSeconds": 600, "discoveryIntervalSeconds": 15 },
+  "gateway": { "namespaces": ["default", "books"], "nodePort": 30080, "idleTimeoutSeconds": 600, "discoveryIntervalSeconds": 15 },
   "apps": [
-    { "name": "books", "namespace": "default", "host": "books.site.com", "port": 8000,
+    { "name": "books", "namespace": "books", "host": "books.site.com", "port": 8000,
       "state": "stopped", "readyReplicas": 0, "desiredReplicas": 0, … }
   ]
 }
@@ -270,8 +285,8 @@ warning. To change the token, replace the Secret and restart the gateway.
 
 ```sh
 curl -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"replicas": 2}' localhost:30081/control/apps/default/books/replicas
-curl -X DELETE -H "Authorization: Bearer $TOKEN" localhost:30081/control/apps/default/books/replicas
+  -d '{"replicas": 2}' localhost:30081/control/apps/books/books/replicas
+curl -X DELETE -H "Authorization: Bearer $TOKEN" localhost:30081/control/apps/books/books/replicas
 ```
 
 ## Load test from the dashboard
@@ -303,7 +318,7 @@ app, which then stays up for the idle timeout. The page asks again before a run 
 
 ```sh
 curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"requests": 5000, "concurrency": 20}' localhost:30081/control/apps/default/books/loadtest
+  -d '{"requests": 5000, "concurrency": 20}' localhost:30081/control/apps/books/books/loadtest
 curl -H "Authorization: Bearer $TOKEN" localhost:30081/control/loadtest
 ```
 
