@@ -50,13 +50,20 @@ read -r -a KUBECTL_CMD <<<"${KUBECTL}"
 k() { "${KUBECTL_CMD[@]}" -n "${NAMESPACE}" "$@"; }
 g() { git -C "${REPO_DIR}" "$@"; }
 
-tag_for() { printf '%s%s' "${TAG_PREFIX}" "${1:0:12}"; }
+tag_for() {
+  local sha="$1"
+  printf '%s%s' "${TAG_PREFIX}" "${sha:0:12}"
+}
 
-is_bad() { [[ -f "${STATE_DIR}/bad-shas" ]] && grep -qxF "$1" "${STATE_DIR}/bad-shas"; }
+is_bad() {
+  local sha="$1"
+  [[ -f "${STATE_DIR}/bad-shas" ]] && grep -qxF "${sha}" "${STATE_DIR}/bad-shas"
+}
 
 mark_bad() {
-  printf '%s\n' "$1" >>"${STATE_DIR}/bad-shas"
-  log "Marked $1 as bad: $2. It will not be retried; push a new commit, or delete its line from ${STATE_DIR}/bad-shas to retry it."
+  local sha="$1" reason="$2"
+  printf '%s\n' "${sha}" >>"${STATE_DIR}/bad-shas"
+  log "Marked ${sha} as bad: ${reason}. It will not be retried; push a new commit, or delete its line from ${STATE_DIR}/bad-shas to retry it."
 }
 
 validate_settings() {
@@ -78,7 +85,7 @@ validate_settings() {
 # Prints success, pending or failure for a commit, looking only at check runs made by GitHub Actions.
 ci_state() {
   local sha="$1" json name run status conclusion result=success
-  if ! json="$(curl -fsSL --max-time 20 \
+  if ! json="$(curl -fsSL --proto '=https' --proto-redir '=https' --max-time 20 \
       -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
       "https://api.github.com/repos/${GITHUB_REPO}/commits/${sha}/check-runs?per_page=100")"; then
     warn "could not read CI results for ${sha} from the GitHub API; will try again next run" >&2
@@ -183,9 +190,9 @@ healthy() {
 }
 
 image_present() {
-  local refs
+  local tag="$1" refs
   refs="$(k3s ctr images ls -q)"
-  grep -qxF "${IMAGE_REPO}:$1" <<<"${refs}"
+  grep -qxF "${IMAGE_REPO}:${tag}" <<<"${refs}"
 }
 
 rollback() {
@@ -291,6 +298,8 @@ main() {
       mark_bad "${remote}" "CI did not pass"
       exit 0
       ;;
+    success) ;;
+    *) die "unexpected CI state '${ci}'" ;;
   esac
   rm -f "${STATE_DIR}/waiting"
 
