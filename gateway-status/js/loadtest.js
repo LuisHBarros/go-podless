@@ -1,8 +1,8 @@
 // Load tests from the dashboard (the gateway's /control/apps/{ns}/{name}/loadtest routes).
 //
 // Unlocked with the same control token as manual scaling. The gateway does the work: it sends the
-// requests to its own app port with the app's host, caps the count, runs one test at a time and
-// keeps the last result, so a reloaded page finds the run again. This module only asks for a run,
+// requests to its own app port with the app's host, runs one test at a time (stopping it after its
+// maximum length; the count itself has no upper limit) and keeps the last result, so a reloaded page finds the run again. This module only asks for a run,
 // polls its progress once a second while it goes, and draws the result.
 
 import { esc } from './iso.js';
@@ -86,11 +86,11 @@ export function loadTestUI(ctl, { onAuthLost, redraw }) {
 
   function open(a) {
     target = a;
-    const max = state?.maxRequests ?? 100000, maxC = state?.maxConcurrency ?? 200;
+    const maxC = state?.maxConcurrency ?? 200, maxMin = Math.round((state?.maxSeconds ?? 900) / 60);
     $('lt-title').textContent = t('lt.title', { app: a.name });
     $('lt-host').textContent = a.host;
-    $('lt-n').max = String(max); $('lt-n').value = String(Math.min(lastLen.requests, max));
-    $('lt-n-hint').textContent = t('lt.n.hint', { max: n0(max) });
+    $('lt-n').value = String(lastLen.requests);
+    $('lt-n-hint').textContent = t('lt.n.hint', { minutes: n0(maxMin) });
     $('lt-c').max = String(maxC); $('lt-c').value = String(Math.min(lastLen.concurrency, maxC));
     $('lt-path').value = lastLen.path;
     $('lt-form-msg').textContent = '';
@@ -108,10 +108,11 @@ export function loadTestUI(ctl, { onAuthLost, redraw }) {
 
   async function submit(e) {
     e.preventDefault();
-    const a = target, max = Number($('lt-n').max), maxC = Number($('lt-c').max);
-    const requests = whole('lt-n', max), concurrency = whole('lt-c', maxC);
+    const a = target, maxC = Number($('lt-c').max);
+    // No upper limit on the count; MAX_SAFE_INTEGER only keeps the number exact in JSON.
+    const requests = whole('lt-n', Number.MAX_SAFE_INTEGER), concurrency = whole('lt-c', maxC);
     const path = $('lt-path').value.trim() || '/';
-    if (requests == null) { $('lt-form-msg').textContent = t('lt.bad.n', { max: n0(max) }); return; }
+    if (requests == null) { $('lt-form-msg').textContent = t('lt.bad.n'); return; }
     if (concurrency == null) { $('lt-form-msg').textContent = t('lt.bad.c', { max: n0(maxC) }); return; }
     if (!path.startsWith('/') || path.startsWith('//')) { $('lt-form-msg').textContent = t('lt.bad.path'); return; }
     if (requests > CONFIRM_ABOVE && !confirm(t('lt.confirm', { n: n0(requests), app: a.name }))) return;

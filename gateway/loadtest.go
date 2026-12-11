@@ -10,8 +10,8 @@ package main
 // The gateway sends the requests to its own app port on the loopback address, with the app's Host
 // header, so they take the same path as real traffic through the gateway (wake-up included) and
 // can only reach apps the gateway publishes. They do not go through the proxy or TLS in front of
-// the gateway. Only one run at a time, the request count is capped (maxLoadRequests) and so are the
-// concurrency, the ramp and the length of a run.
+// the gateway. Only one run at a time. The request count has no upper limit, but the concurrency,
+// the ramp and the length of a run (maxLoadDuration) are capped.
 
 import (
 	"context"
@@ -33,8 +33,9 @@ import (
 )
 
 const (
+	// No upper limit on the number of requests: maxLoadDuration ends a run that is too long, and
+	// the bench keeps a bounded latency sample, so memory does not grow with the count.
 	defaultLoadRequests    = 1000
-	maxLoadRequests        = 100000
 	defaultLoadConcurrency = 50
 	maxLoadConcurrency     = 200
 	maxLoadRamp            = time.Minute
@@ -91,8 +92,9 @@ type loadState struct {
 	Done           int64       `json:"done"`
 	ElapsedSeconds float64     `json:"elapsedSeconds"`
 	Result         *loadResult `json:"result,omitempty"`
-	MaxRequests    int         `json:"maxRequests"`
 	MaxConcurrency int         `json:"maxConcurrency"`
+	// MaxSeconds is how long a run may go before the gateway stops it.
+	MaxSeconds int `json:"maxSeconds"`
 }
 
 type loadResult struct {
@@ -186,8 +188,8 @@ func (g *gateway) loadConfig(a *app, req loadRequest) (bench.Config, string) {
 		ramp = *req.RampSeconds
 	}
 	switch {
-	case n < 1 || n > maxLoadRequests:
-		return bench.Config{}, fmt.Sprintf("requests must be between 1 and %d", maxLoadRequests)
+	case n < 1:
+		return bench.Config{}, "requests must be 1 or more"
 	case c < 1 || c > maxLoadConcurrency:
 		return bench.Config{}, fmt.Sprintf("concurrency must be between 1 and %d", maxLoadConcurrency)
 	case ramp < 0 || time.Duration(ramp)*time.Second > maxLoadRamp:
@@ -295,7 +297,7 @@ func (l *loadTester) stop() bool {
 func (l *loadTester) state() loadState {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	st := loadState{State: "idle", MaxRequests: maxLoadRequests, MaxConcurrency: maxLoadConcurrency}
+	st := loadState{State: "idle", MaxConcurrency: maxLoadConcurrency, MaxSeconds: int(maxLoadDuration / time.Second)}
 	run := l.last
 	if run == nil {
 		return st
@@ -337,8 +339,8 @@ func summarize(r *bench.Result) *loadResult {
 	for e, n := range r.Errors {
 		out.Errors[e] = n
 	}
-	if n := len(r.Latencies); n > 0 {
-		out.LatencyMs = loadLatency{P50: ms(r.Percentile(50)), P95: ms(r.Percentile(95)), P99: ms(r.Percentile(99)), Max: ms(r.Latencies[n-1])}
+	if r.Measured > 0 {
+		out.LatencyMs = loadLatency{P50: ms(r.Percentile(50)), P95: ms(r.Percentile(95)), P99: ms(r.Percentile(99)), Max: ms(r.Max)}
 	}
 	return out
 }

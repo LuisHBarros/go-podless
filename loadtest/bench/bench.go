@@ -45,11 +45,17 @@ type Sample struct {
 
 // Result holds everything a summary needs.
 type Result struct {
-	Config      Config
-	First       Sample          // the request sent alone, before the load
-	Latencies   []time.Duration // every request after the first, sorted
-	Statuses    map[int]int     // responses per HTTP status
-	Errors      map[string]int  // transport errors per kind
+	Config Config
+	First  Sample // the request sent alone, before the load
+	// Latencies of the requests after the first, sorted. Up to MaxLatencySamples it holds every
+	// one of them; past that, an evenly spaced sample (every 2nd, then every 4th, and so on), so a
+	// run of any size uses the same memory. Measured and Max stay exact.
+	Latencies   []time.Duration
+	Measured    int            // requests after the first that finished (len(Latencies) when not sampled)
+	Max         time.Duration  // slowest of them
+	stride      int            // keep one latency in stride; doubles each time Latencies fills up
+	Statuses    map[int]int    // responses per HTTP status
+	Errors      map[string]int // transport errors per kind
 	Bytes       int64
 	Sent        int
 	Elapsed     time.Duration // whole run, first request included
@@ -57,12 +63,18 @@ type Result struct {
 	Interrupted bool          // the context ended before every request was sent
 }
 
+// MaxLatencySamples caps how many latencies a Result keeps (8 MiB), whatever the number of requests.
+const MaxLatencySamples = 1 << 20
+
+// flushEvery is how many samples a worker collects before it adds them to the shared Result.
+const flushEvery = 256
+
 // Run sends one request on its own, so its latency is the cold start when the app was at 0
 // replicas, then the remaining cfg.Total-1 with cfg.Concurrency workers. With cfg.Ramp > 0 worker i
 // starts at Ramp*i/Concurrency. Canceling ctx stops the run; what was sent is still counted.
 func Run(ctx context.Context, cfg Config, client *http.Client) *Result {
 	r := &runner{ctx: ctx, cfg: cfg, client: client, remaining: int64(cfg.Total - 1)}
-	res := &Result{Config: cfg, Statuses: map[int]int{}, Errors: map[string]int{}}
+	res := &Result{Config: cfg, Statuses: map[int]int{}, Errors: map[string]int{}, stride: 1}
 	r.res = res
 	start := time.Now()
 
@@ -129,7 +141,7 @@ func (r *runner) work(delay time.Duration) {
 	if !sleep(r.ctx, delay) {
 		return
 	}
-	var local []Sample
+	local := make([]Sample, 0, flushEvery)
 	for r.ctx.Err() == nil && r.issued.Add(1) <= r.remaining {
 		s := do(r.ctx, r.client, r.cfg)
 		if s.Err == ErrCanceled {
@@ -137,12 +149,24 @@ func (r *runner) work(delay time.Duration) {
 		}
 		local = append(local, s)
 		r.finished()
+		if len(local) == flushEvery {
+			r.flush(local)
+			local = local[:0]
+		}
+	}
+	r.flush(local)
+}
+
+// flush adds a worker's samples to the shared Result, so memory does not grow with the run.
+func (r *runner) flush(samples []Sample) {
+	if len(samples) == 0 {
+		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, s := range local {
+	for _, s := range samples {
 		r.res.add(s)
-		r.res.Latencies = append(r.res.Latencies, s.Latency)
+		r.res.measure(s.Latency)
 	}
 }
 
@@ -239,6 +263,35 @@ func (r *Result) add(s Sample) {
 	r.Statuses[s.Status]++
 }
 
+// measure records the latency of a request after the first. Every request counts in Measured and
+// Max; Latencies keeps one in stride, and when it is full it drops every other entry and doubles
+// the stride, so it stays an evenly spaced sample of the whole run.
+func (r *Result) measure(d time.Duration) {
+	if r.stride < 1 {
+		r.stride = 1
+	}
+	if d > r.Max {
+		r.Max = d
+	}
+	keep := r.Measured%r.stride == 0
+	r.Measured++
+	if !keep {
+		return
+	}
+	if len(r.Latencies) == MaxLatencySamples {
+		half := r.Latencies[:0]
+		for i := 0; i < len(r.Latencies); i += 2 {
+			half = append(half, r.Latencies[i])
+		}
+		r.Latencies = half
+		r.stride *= 2
+		if (r.Measured-1)%r.stride != 0 {
+			return
+		}
+	}
+	r.Latencies = append(r.Latencies, d)
+}
+
 // OK reports whether a status counts as a success: 2xx or 3xx.
 func OK(status int) bool { return status >= 200 && status < 400 }
 
@@ -261,10 +314,10 @@ func (r *Result) Percentile(p float64) time.Duration { return Percentile(r.Laten
 
 // Throughput is requests per second over the concurrent phase, the first request left out.
 func (r *Result) Throughput() float64 {
-	if len(r.Latencies) == 0 || r.LoadElapsed <= 0 {
+	if r.Measured == 0 || r.LoadElapsed <= 0 {
 		return 0
 	}
-	return float64(len(r.Latencies)) / r.LoadElapsed.Seconds()
+	return float64(r.Measured) / r.LoadElapsed.Seconds()
 }
 
 // Percentile uses the nearest-rank method on an ascending slice.

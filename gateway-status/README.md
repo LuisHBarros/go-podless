@@ -26,7 +26,7 @@ it there, **Stop** holds the app at 0, and **Auto** hands it back to the gateway
 forgets the token. Without the token, the page stays read-only and looks as before.
 
 The same column has a **Load test** button per app. It opens a small form for the number of requests
-(1 to 100,000), how many in flight (1 to 200) and the path, then starts the run with
+(1 or more, no upper limit; the gateway stops a run after 15 minutes), how many in flight (1 to 200) and the path, then starts the run with
 `POST /control/apps/{namespace}/{name}/loadtest`. While it goes, a panel under the table polls
 `GET /control/loadtest` once a second for the progress and offers **Stop**; at the end it shows the
 status codes, errors, the first request (the cold start), p50/p95/p99/max and throughput. The gateway

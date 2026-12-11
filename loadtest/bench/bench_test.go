@@ -118,8 +118,11 @@ func checkCounts(t *testing.T, res *Result, total int, done int64) {
 	if done != int64(total) {
 		t.Fatalf("Done counted %d, want %d", done, total)
 	}
-	if len(res.Latencies) != total-1 {
-		t.Fatalf("%d latencies, want %d", len(res.Latencies), total-1)
+	if len(res.Latencies) != total-1 || res.Measured != total-1 {
+		t.Fatalf("%d latencies, %d measured, want %d", len(res.Latencies), res.Measured, total-1)
+	}
+	if res.Max != res.Latencies[len(res.Latencies)-1] {
+		t.Fatalf("max = %v, slowest kept = %v", res.Max, res.Latencies[len(res.Latencies)-1])
 	}
 	if res.Bytes != 490*5+10*int64(len("busy\n")) {
 		t.Fatalf("bytes = %d", res.Bytes)
@@ -200,5 +203,33 @@ func TestRunDoesNotFollowRedirects(t *testing.T) {
 	res := Run(context.Background(), cfg, NewClient(cfg))
 	if res.Statuses[http.StatusFound] != 10 || res.Failed() != 0 {
 		t.Fatalf("statuses %v", res.Statuses)
+	}
+}
+
+// TestMeasureKeepsMemoryBounded feeds more latencies than MaxLatencySamples: the kept sample stays
+// within the cap, is evenly spaced over the whole run, and Measured and Max stay exact.
+func TestMeasureKeepsMemoryBounded(t *testing.T) {
+	r := &Result{}
+	const n = 3*MaxLatencySamples + 5
+	for i := range n {
+		r.measure(time.Duration(i + 1))
+	}
+	if r.Measured != n || r.Max != n {
+		t.Fatalf("measured %d, max %v, want %d", r.Measured, r.Max, n)
+	}
+	if len(r.Latencies) > MaxLatencySamples || len(r.Latencies) < MaxLatencySamples/2 {
+		t.Fatalf("%d latencies kept, cap %d", len(r.Latencies), MaxLatencySamples)
+	}
+	if r.stride != 4 {
+		t.Fatalf("stride %d, want 4", r.stride)
+	}
+	for i, d := range r.Latencies {
+		if want := time.Duration(i*r.stride + 1); d != want {
+			t.Fatalf("latencies[%d] = %v, want %v (every %dth request)", i, d, want, r.stride)
+		}
+	}
+	// Evenly spaced, so the median of the sample is the median of the run, within one stride.
+	if p50 := Percentile(r.Latencies, 50); p50 < n/2-time.Duration(r.stride) || p50 > n/2+time.Duration(r.stride) {
+		t.Fatalf("p50 = %v, want about %d", p50, n/2)
 	}
 }

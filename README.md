@@ -223,7 +223,7 @@ startup.
 | `GET /control/session` | `204` when the bearer token is right. Only with a control token. |
 | `PUT /control/apps/{namespace}/{name}/replicas` | Body `{"replicas": N}`, `0` to `10`: scales the app to N and holds it there. Only with a control token. |
 | `DELETE /control/apps/{namespace}/{name}/replicas` | Releases the hold. Only with a control token. |
-| `POST /control/apps/{namespace}/{name}/loadtest` | Body `{"requests": N}`, `1` to `100000` (default `1000`), with optional `concurrency` (`1` to `200`, default `50`), `rampSeconds` (`0` to `60`) and `path` (default `/`): starts a [load test](#load-test-from-the-dashboard), `202`. `409` while one runs. Only with a control token. |
+| `POST /control/apps/{namespace}/{name}/loadtest` | Body `{"requests": N}`, `1` or more, no upper limit (default `1000`), with optional `concurrency` (`1` to `200`, default `50`), `rampSeconds` (`0` to `60`) and `path` (default `/`): starts a [load test](#load-test-from-the-dashboard), `202`. `409` while one runs. Only with a control token. |
 | `GET /control/loadtest` | The load test in progress, or the last one, with its result. Only with a control token. |
 | `DELETE /control/loadtest` | Stops the load test in progress; what was sent is kept. Only with a control token. |
 
@@ -290,10 +290,11 @@ machine to measure the whole path.
 
 Limits, checked by the gateway whatever the page sends:
 
-- `1` to `100000` requests (the same 100,000 the CLI sends by default), `1` to `200` in flight,
-  ramp-up up to 60 s, and a path that starts with a single `/`;
+- at least `1` request, with no upper limit, `1` to `200` in flight, ramp-up up to 60 s, and a path
+  that starts with a single `/`. Latencies past the first 1,048,576 are kept as an evenly spaced
+  sample, so a huge run does not grow the gateway's memory; the counts and the max stay exact;
 - one run at a time across all apps (`409` otherwise), and a run still going after 15 minutes is
-  stopped;
+  stopped, which is what bounds a very large count;
 - the same token and CSRF rules as manual scaling. The result lives in memory until the next run or
   restart.
 
