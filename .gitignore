@@ -1,5 +1,6 @@
 # Binaries
 /gateway/gateway
+/loadtest/loadtest
 *.exe
 *.test
 *.out
