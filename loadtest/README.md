@@ -70,7 +70,7 @@ You need the gateway and an app in a local cluster, as in the main [Quick start]
 
 ```sh
 gateway/deploy/deploy.sh                                # build and deploy the gateway
-kubectl apply -f gateway/deploy/example-app.yaml        # the books app, asleep at 0 replicas
+kubectl apply -f books.yaml                             # your app, registered as in the Quick start
 kubectl scale deploy books --replicas=0                 # make sure it is asleep, for a cold start
 
 cd loadtest

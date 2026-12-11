@@ -2,9 +2,9 @@
 # Tests the app waking up with several replicas through the gateway, and how load is spread across the pods.
 #
 # Usage: gateway/deploy/test-scale.sh [replicas] [requests] [concurrency]
-#        (default: 4 replicas, 300 requests, 20 in parallel)
+#        (default: 3 replicas, 300 requests, 20 in parallel)
 #
-# Variables: APP (books), NS (books), HOST (books.site.com), GATEWAY (http://localhost:30080),
+# Variables: APP (books), NS (default), HOST (books.site.com), GATEWAY (http://localhost:30080),
 #            ADMIN (http://localhost:30081), WAKE_PATH (/healthz)
 #
 # Steps:
@@ -16,11 +16,11 @@
 #   6. counts, from each pod's access log, how many requests each one served
 set -euo pipefail
 
-REPLICAS="${1:-4}"
+REPLICAS="${1:-3}"
 TOTAL="${2:-300}"
 CONC="${3:-20}"
 APP="${APP:-books}"
-NS="${NS:-books}"
+NS="${NS:-default}"
 HOST="${HOST:-books.site.com}"
 GATEWAY="${GATEWAY:-http://localhost:30080}"
 ADMIN="${ADMIN:-http://localhost:30081}"
