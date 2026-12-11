@@ -43,6 +43,11 @@ import (
 // controlTokenHeader carries the token when the Authorization header belongs to a proxy in front.
 const controlTokenHeader = "X-Control-Token"
 
+const (
+	headerContentType = "Content-Type"
+	jsonContentType   = "application/json; charset=utf-8"
+)
+
 // controlsEnabled reports whether the manual controls are on.
 func (g *gateway) controlsEnabled() bool { return g.cfg.ControlToken != "" }
 
@@ -101,7 +106,7 @@ func (g *gateway) handleHold(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get(headerContentType)); err != nil || mt != "application/json" {
 		controlError(w, http.StatusUnsupportedMediaType, "send a JSON body with Content-Type: application/json")
 		return
 	}
@@ -120,7 +125,6 @@ func (g *gateway) handleHold(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	if err := g.holdAt(ctx, a, n); err != nil {
-		log.Printf("%s: manual scale to %d failed: %v", a.key(), n, err)
 		status, msg := http.StatusBadGateway, "Kubernetes did not accept the change"
 		switch {
 		case apierrors.IsForbidden(err):
@@ -130,10 +134,12 @@ func (g *gateway) handleHold(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, context.DeadlineExceeded):
 			status, msg = http.StatusGatewayTimeout, "Kubernetes did not answer in time"
 		}
+		// Only the gateway's own wording goes into the log, never values taken from the request.
+		log.Printf("%s: manual scale failed: %s", a.key(), msg)
 		controlError(w, status, msg)
 		return
 	}
-	log.Printf("%s: held at %d by hand", a.key(), n)
+	log.Printf("%s: held at %d by hand", a.key(), a.held())
 	writeJSON(w, holdResponse{Namespace: a.namespace, Name: a.name, Hold: &n})
 }
 
@@ -193,13 +199,13 @@ func (g *gateway) release(a *app) bool {
 }
 
 func controlError(w http.ResponseWriter, status int, msg string) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set(headerContentType, jsonContentType)
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set(headerContentType, jsonContentType)
 	_ = json.NewEncoder(w).Encode(v)
 }
 

@@ -251,7 +251,7 @@ function drawPanels(st, src) {
       : a.activeRequests > 0 ? `<span class="muted">${esc(t('row.inuse'))}</span>`
       : `<span class="meter"><i style="width:${Math.max(2, Math.min(100, (left / idle) * 100)).toFixed(1)}%"></i></span><span class="num">${mmss(left ?? 0)}</span>`;
     return `<tr><td><b>${esc(a.name)}</b><small class="ns">${esc(a.namespace)}</small>${a.description ? `<small class="desc">${esc(a.description)}</small>` : ''}</td><td class="mono">${esc(a.host)}</td><td class="num">${esc(a.port)}</td>`
-      + `<td><span class="chip c-${STATE[a.state].tone}">${esc(stateText(a.state))}</span>${a.manualReplicas != null ? `<small class="sub">${esc(t('row.held', { n: a.manualReplicas }))}</small>` : ''}</td>`
+      + `<td><span class="chip c-${STATE[a.state].tone}">${esc(stateText(a.state))}</span>${heldNote(a)}</td>`
       + `<td class="num">${a.readyReplicas}/${a.desiredReplicas}</td>${useCell(a, 'cpu', showCpu)}${useCell(a, 'memory', fmtMem)}`
       + `<td class="num">${fmtRps(a.requestsPerSecond)}${a.activeRequests ? `<small class="sub">${esc(t('row.flight', { n: a.activeRequests }))}</small>` : ''}</td><td><span class="idle">${bar}</span></td>${ctlCell(a, st)}</tr>`;
   }).join('') || `<tr><td colspan="10" class="muted">${esc(t('apps.empty'))}</td></tr>`;
@@ -294,9 +294,17 @@ function ctlSay(msg, bad = false) {
   el.hidden = !msg; el.textContent = msg; el.classList.toggle('warn', bad);
 }
 
+// heldNote is the line under the state chip when someone holds the app at a count by hand.
+function heldNote(a) {
+  if (a.manualReplicas == null) return '';
+  return `<small class="sub">${esc(t('row.held', { n: a.manualReplicas }))}</small>`;
+}
+
 async function act(a, kind) {
   const key = `${a.namespace}/${a.name}`, n = baseOf(a), max = last.gateway.maxReplicas;
-  const target = kind === 'up' ? Math.min(max, n + 1) : kind === 'down' ? Math.max(0, n - 1) : 0;
+  let target = 0;
+  if (kind === 'up') target = Math.min(max, n + 1);
+  else if (kind === 'down') target = Math.max(0, n - 1);
   if (kind !== 'auto' && target === 0 && !confirm(t('ctl.confirmstop', { app: a.name }))) return;
   pending.add(key); render(last);
   try {
@@ -319,7 +327,12 @@ $('rows').addEventListener('click', (e) => {
 });
 
 $('unlock').addEventListener('click', () => {
-  if (ctl.unlocked) { ctl.lock(); ctlSay(''); if (last) render(last); return; }
+  if (ctl.unlocked) {
+    ctl.lock();
+    ctlSay('');
+    if (last) render(last);
+    return;
+  }
   $('ctl-form-msg').textContent = '';
   $('ctl-token').value = '';
   $('ctl-dialog').showModal();
