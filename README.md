@@ -173,6 +173,16 @@ In the Caddy compose service, add `extra_hosts: ["host.docker.internal:host-gate
 > **Security:** the admin port has no authentication. Block outside access to ports 30080 and 30081 in
 > the host firewall so that only the proxy can reach them.
 
+### 5. Deploy every change to main (optional)
+
+On a single K3s host, [`gateway/deploy/updater/`](gateway/deploy/updater/README.md) redeploys the
+gateway by itself. A systemd timer checks `main` every 2 minutes. When a new commit has passed CI, it
+builds and rolls out that commit, and rolls back if a health check fails. GitHub holds no secret and
+nothing new is opened to the internet.
+
+> **Security:** whoever can push to `main` then runs code as root on the server. Protect `main` in
+> the repository settings: require a pull request and passing CI checks, and block force pushes.
+
 ## Configuration
 
 These are environment variables on the gateway container
@@ -212,6 +222,9 @@ startup.
 cd gateway
 go vet ./... && go test -race ./...
 ```
+
+[CI](.github/workflows/ci.yml) runs the same checks, a build of the gateway image and `shellcheck`
+on the deploy scripts for every pull request and every push to `main`.
 
 `KUBECONFIG=~/.kube/config go run .` from `gateway/` starts the gateway against a cluster from your
 machine. Discovery, `/status` and the dashboard work. Proxying does not, because

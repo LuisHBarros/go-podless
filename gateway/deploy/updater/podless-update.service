@@ -1,0 +1,16 @@
+# Installed by the steps in gateway/deploy/updater/README.md. Started by podless-update.timer.
+[Unit]
+Description=Deploy new go-podless commits from GitHub to K3s
+Wants=network-online.target
+After=network-online.target k3s.service docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/podless-update.env
+Environment=HOME=/root
+ExecStart=/usr/local/sbin/podless-update
+SyslogIdentifier=podless-update
+# A first build with an empty Docker cache can take a few minutes.
+TimeoutStartSec=20min
+NoNewPrivileges=yes
+PrivateTmp=yes

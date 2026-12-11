@@ -1,0 +1,10 @@
+[Unit]
+Description=Check GitHub for new go-podless commits every 2 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+RandomizedDelaySec=10s
+
+[Install]
+WantedBy=timers.target
