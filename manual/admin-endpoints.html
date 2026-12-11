@@ -27,6 +27,9 @@
 <tr><td><code>/status</code></td><td>The state of every app as JSON. <code>GET</code> and <code>HEAD</code> only; anything else gets <code>405</code>.</td></tr>
 <tr><td><code>/healthz</code></td><td><code>200 ok</code> while the process runs. The liveness probe.</td></tr>
 <tr><td><code>/readyz</code></td><td><code>200 ok</code> once the Kubernetes cache has synced, <code>503</code> before. The readiness probe.</td></tr>
+<tr><td><code>GET /control/session</code></td><td><code>204</code> when the control token is right.</td></tr>
+<tr><td><code>PUT /control/apps/{namespace}/{name}/replicas</code></td><td>Body <code>{"replicas": N}</code>, 0 to 10: scales the app to N and holds it there.</td></tr>
+<tr><td><code>DELETE /control/apps/{namespace}/{name}/replicas</code></td><td>Releases the hold, so the gateway scales the app on its own again.</td></tr>
 </tbody>
 </table>
 <h2>/status in one breath</h2>
@@ -38,7 +41,13 @@
 <li><code>usage</code> fields are <code>null</code> until metrics-server reports the pod. CPU comes in millicores (<code>180m</code>), memory rounded up to Mi (<code>210Mi</code>).</li>
 </ul>
 <p>The full contract, with all four states, is <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/status.example.json"><code>status.example.json</code></a>, and every field is described in the <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/README.md#status-fields">dashboard README</a>.</p>
-<aside class="warn"><p>None of these endpoints has authentication. Keep the admin port behind a proxy with a password. See <a href="going-public.html">Going public</a>.</p></aside>
+<h2>Manual scaling</h2>
+<p>The <code>/control/</code> routes exist only when the gateway has a control token: create the <code>gateway-control</code> Secret that the manifest mounts, then restart the gateway.</p>
+<pre><code>kubectl -n default create secret generic gateway-control --from-literal=token="$(openssl rand -hex 32)"
+kubectl -n default rollout restart deploy/gateway</code></pre>
+<p>Every request needs the token, as <code>Authorization: Bearer &lt;token&gt;</code> or <code>X-Control-Token: &lt;token&gt;</code>. Requests a browser marks as cross-site are refused, <code>PUT</code> must be JSON, and no CORS preflight is approved, so another site can't scale your apps through a visitor's browser. Only apps the gateway publishes can be scaled, and the gateway's Kubernetes Role still has the last word.</p>
+<p>A manual change is a <b>hold</b>: held at 1 or more, the idle timeout doesn't apply; held at 0, requests get <code>503</code> instead of waking the app. Release it and the gateway takes over again, with a full idle timeout from that moment. Holds live in memory, so a restart releases them.</p>
+<aside class="warn"><p>The other endpoints have no authentication. Keep the admin port behind a proxy, and forward only <code>/status</code>, the dashboard and <code>/control/</code> from it. See <a href="going-public.html">Going public</a>.</p></aside>
 </article>
 </main>
 </div>

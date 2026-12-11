@@ -17,6 +17,19 @@ Nothing else is needed. To serve the page somewhere else, the status URL is chos
 
 If the URL is on another origin, set `GATEWAY_CORS_ORIGIN` on the gateway.
 
+## Manual scaling
+
+When the gateway has a control token (see the main README), the page offers a **Manage** button. It
+asks for the token, checks it with `GET /control/session`, and keeps it in `sessionStorage` for that tab
+only. The apps table then gets a **Scale by hand** column: **−** and **+** set the replica count and hold
+it there, **Stop** holds the app at 0, and **Auto** hands it back to the gateway. **Lock controls**
+forgets the token. Without the token, the page stays read-only and looks as before.
+
+The controls call `/control/` on the page's own origin, or the same-origin URL in
+`<meta name="control-url" content="...">`. The address bar can't change it: `?status=` may point at
+another gateway's `/status`, but the token never leaves the page's origin, and the controls are only
+shown when `/status` is on that origin too. The demo and a pasted JSON never show them.
+
 ## Demo mode
 
 Open the page with `?demo` (or add `<meta name="status-mode" content="demo">`) to run it with no
@@ -66,7 +79,9 @@ field as missing and fills in a default.
 | `apps[].activeRequests` | Requests in flight in the gateway. |
 | `apps[].requestsPerSecond` | Average over the last 10 completed seconds, rounded to 1 decimal place. |
 | `apps[].lastRequestAt` | Start of the most recent request, or `null` if there has been none since the gateway started. |
-| `apps[].idleShutdownInSeconds` | Seconds until the idle shutdown. `null` while there are requests in flight or the app is scaled to 0. |
+| `gateway.controls`, `maxReplicas` | Whether the gateway has manual scaling on, and the most replicas a hold can ask for. |
+| `apps[].idleShutdownInSeconds` | Seconds until the idle shutdown. `null` while there are requests in flight, the app is scaled to 0, or it is held by hand. |
+| `apps[].manualReplicas` | The replica count the app is held at by hand, or `null` when the gateway scales it on its own. |
 | `apps[].resources.limits` | Pod limit (sum of its containers), e.g. `{"cpu": "500m", "memory": "256Mi"}`. |
 | `apps[].pods[]` | `name`, `ready` and `usage` of each pod. `usage` is `null` until metrics-server reports the pod. |
 | `apps[].usage` | Total of the pods' usage, or `null`. If it is missing, the page adds up `pods[].usage`. |

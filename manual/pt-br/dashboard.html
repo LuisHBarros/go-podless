@@ -27,6 +27,8 @@
 <li><b>A cena</b>: a Internet, o Caddy, o gateway, uma placa por namespace e, para cada app, o Service e o Deployment, com um contêiner de navio por pod.</li>
 <li><b>A tabela de apps</b>: host, porta, estado, réplicas, CPU, memória, requisições por segundo e tempo até desligar.</li>
 </ul>
+<h2>Escala manual</h2>
+<p>Se o gateway tiver um token de controle, aparece um botão <b>Gerenciar</b> no topo. Digite o token e a tabela de apps ganha a coluna <b>Escala manual</b>: <b>−</b> e <b>+</b> mudam as réplicas e as fixam, <b>Parar</b> fixa o app em 0 (ele responde 503 até você soltá-lo) e <b>Auto</b> devolve o app ao gateway. O token fica só naquela aba do navegador. Sem ele, a página continua só de leitura, como antes. Veja <a href="admin-endpoints.html">Endpoints de administração</a> para ligar.</p>
 <h2>Lendo a cena</h2>
 <table>
 <thead><tr><th>Você vê</th><th>Significa</th></tr></thead>

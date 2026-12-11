@@ -7,7 +7,9 @@
     ],
     "nodePort": 30080,
     "idleTimeoutSeconds": 600,
-    "discoveryIntervalSeconds": 15
+    "discoveryIntervalSeconds": 15,
+    "controls": true,
+    "maxReplicas": 10
   },
   "apps": [
     {
@@ -23,6 +25,7 @@
       "requestsPerSecond": 12.4,
       "lastRequestAt": "2026-12-08T20:29:58Z",
       "idleShutdownInSeconds": null,
+      "manualReplicas": null,
       "resources": {
         "limits": {
           "cpu": "500m",
@@ -107,6 +110,7 @@
       "requestsPerSecond": 3.1,
       "lastRequestAt": "2026-12-08T20:29:57Z",
       "idleShutdownInSeconds": null,
+      "manualReplicas": null,
       "resources": {
         "limits": {
           "cpu": "250m",
@@ -135,6 +139,7 @@
       "requestsPerSecond": 0,
       "lastRequestAt": "2026-12-08T20:20:35Z",
       "idleShutdownInSeconds": 35,
+      "manualReplicas": null,
       "resources": {
         "limits": {
           "cpu": "1",
@@ -169,6 +174,7 @@
       "requestsPerSecond": 0,
       "lastRequestAt": "2026-12-08T20:19:58Z",
       "idleShutdownInSeconds": null,
+      "manualReplicas": null,
       "resources": {
         "limits": {
           "cpu": "300m",
@@ -203,6 +209,7 @@
       "requestsPerSecond": 0,
       "lastRequestAt": "2026-12-08T18:02:11Z",
       "idleShutdownInSeconds": null,
+      "manualReplicas": 0,
       "resources": {
         "limits": {
           "cpu": "200m",

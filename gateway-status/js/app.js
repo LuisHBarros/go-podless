@@ -3,6 +3,7 @@ import { STATE, Client, Caddy, Gateway, Namespace, Service, Deployment, podLevel
 import { showCpu, fmtMem } from './units.js';
 import { pickSource, staticSource } from './source.js';
 import { t, fmtNum, fmtTime, manualUrl, applyStatic, mountSwitcher } from './i18n.js';
+import { controller } from './control.js';
 
 const $ = (id) => document.getElementById(id);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -11,10 +12,11 @@ const stateText = (s) => t(`state.${s}`);
 
 function statusText(a) {
   if (a.state === 'waking') return t('st.waking', { n: a.activeRequests });
-  if (a.state === 'stopped') return t('st.stopped');
+  if (a.state === 'stopped') return a.manualReplicas === 0 ? t('st.heldstop') : t('st.stopped');
   if (a.state === 'stopping') return t('st.stopping', { n: a.readyReplicas });
   const on = a.desiredReplicas > 1 ? t('st.running.pods', { ready: a.readyReplicas, desired: a.desiredReplicas }) : stateText('running');
   if (a.activeRequests > 0) return `${on} · ${t('st.reqs', { n: a.activeRequests })}`;
+  if (a.manualReplicas != null) return `${on} · ${t('st.held')}`;
   return a.idleShutdownInSeconds == null ? on : `${on} · ${t('st.stopsin', { t: mmss(a.idleShutdownInSeconds) })}`;
 }
 function gwCaption(st) {
@@ -249,11 +251,95 @@ function drawPanels(st, src) {
       : a.activeRequests > 0 ? `<span class="muted">${esc(t('row.inuse'))}</span>`
       : `<span class="meter"><i style="width:${Math.max(2, Math.min(100, (left / idle) * 100)).toFixed(1)}%"></i></span><span class="num">${mmss(left ?? 0)}</span>`;
     return `<tr><td><b>${esc(a.name)}</b><small class="ns">${esc(a.namespace)}</small>${a.description ? `<small class="desc">${esc(a.description)}</small>` : ''}</td><td class="mono">${esc(a.host)}</td><td class="num">${esc(a.port)}</td>`
-      + `<td><span class="chip c-${STATE[a.state].tone}">${esc(stateText(a.state))}</span></td>`
+      + `<td><span class="chip c-${STATE[a.state].tone}">${esc(stateText(a.state))}</span>${a.manualReplicas != null ? `<small class="sub">${esc(t('row.held', { n: a.manualReplicas }))}</small>` : ''}</td>`
       + `<td class="num">${a.readyReplicas}/${a.desiredReplicas}</td>${useCell(a, 'cpu', showCpu)}${useCell(a, 'memory', fmtMem)}`
-      + `<td class="num">${fmtRps(a.requestsPerSecond)}${a.activeRequests ? `<small class="sub">${esc(t('row.flight', { n: a.activeRequests }))}</small>` : ''}</td><td><span class="idle">${bar}</span></td></tr>`;
-  }).join('') || `<tr><td colspan="9" class="muted">${esc(t('apps.empty'))}</td></tr>`;
+      + `<td class="num">${fmtRps(a.requestsPerSecond)}${a.activeRequests ? `<small class="sub">${esc(t('row.flight', { n: a.activeRequests }))}</small>` : ''}</td><td><span class="idle">${bar}</span></td>${ctlCell(a, st)}</tr>`;
+  }).join('') || `<tr><td colspan="10" class="muted">${esc(t('apps.empty'))}</td></tr>`;
+  drawControls(st);
 }
+
+/* ---------- manual scaling ----------
+   Shown only to someone who unlocked them with the control token, only when the gateway has them
+   on, and only on the live view of this page's own gateway. */
+const ctl = controller();
+const pending = new Set(); // "namespace/name" of apps with a request in flight
+const sameOrigin = (u) => { try { return new URL(u, location.href).origin === location.origin; } catch { return false; } };
+const ctlOffered = (st) => ctl.available && st.gateway.controls && source.kind === 'live' && sameOrigin(source.url);
+const ctlShown = (st) => ctlOffered(st) && ctl.unlocked;
+const baseOf = (a) => a.manualReplicas ?? a.desiredReplicas;
+
+function ctlCell(a, st) {
+  if (!ctlShown(st)) return '<td class="ctl"></td>';
+  const key = `${a.namespace}/${a.name}`, busy = pending.has(key), n = baseOf(a), max = st.gateway.maxReplicas;
+  const btn = (act, label, aria, off) => `<button type="button" data-act="${act}" aria-label="${esc(aria)}"${busy || off ? ' disabled' : ''}>${esc(label)}</button>`;
+  return `<td class="ctl"><span class="ctl-row" data-ns="${esc(a.namespace)}" data-name="${esc(a.name)}">`
+    + btn('down', '−', t('ctl.down', { app: a.name, n: Math.max(0, n - 1) }), n <= 0)
+    + `<span class="num">${n}</span>`
+    + btn('up', '+', t('ctl.up', { app: a.name, n: Math.min(max, n + 1) }), n >= max)
+    + btn('stop', t('ctl.stop'), t('ctl.stop.aria', { app: a.name }), a.manualReplicas === 0)
+    + (a.manualReplicas != null ? btn('auto', t('ctl.auto'), t('ctl.auto.aria', { app: a.name }), false) : '')
+    + '</span></td>';
+}
+
+function drawControls(st) {
+  const offered = ctlOffered(st);
+  $('unlock').hidden = !offered;
+  $('unlock').textContent = t(ctl.unlocked ? 'btn.lock' : 'btn.unlock');
+  document.querySelector('table.stack').classList.toggle('ctl-on', ctlShown(st));
+  if (!ctlShown(st)) $('ctl-msg').hidden = true;
+}
+
+function ctlSay(msg, bad = false) {
+  const el = $('ctl-msg');
+  el.hidden = !msg; el.textContent = msg; el.classList.toggle('warn', bad);
+}
+
+async function act(a, kind) {
+  const key = `${a.namespace}/${a.name}`, n = baseOf(a), max = last.gateway.maxReplicas;
+  const target = kind === 'up' ? Math.min(max, n + 1) : kind === 'down' ? Math.max(0, n - 1) : 0;
+  if (kind !== 'auto' && target === 0 && !confirm(t('ctl.confirmstop', { app: a.name }))) return;
+  pending.add(key); render(last);
+  try {
+    if (kind === 'auto') await ctl.release(a); else await ctl.hold(a, target);
+    ctlSay(kind === 'auto' ? t('ctl.done.auto', { app: a.name }) : t('ctl.done.hold', { app: a.name, n: target }));
+  } catch (e) {
+    ctlSay(e.status === 401 ? t('ctl.err.token') : t('ctl.err', { app: a.name, msg: e.message }), true);
+  } finally {
+    pending.delete(key);
+    if (last) render(last);
+    source.replay();
+  }
+}
+
+$('rows').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-act]'), row = b?.closest('.ctl-row');
+  if (!b || !row || !last) return;
+  const a = last.apps.find((x) => x.namespace === row.dataset.ns && x.name === row.dataset.name);
+  if (a) void act(a, b.dataset.act);
+});
+
+$('unlock').addEventListener('click', () => {
+  if (ctl.unlocked) { ctl.lock(); ctlSay(''); if (last) render(last); return; }
+  $('ctl-form-msg').textContent = '';
+  $('ctl-token').value = '';
+  $('ctl-dialog').showModal();
+});
+$('ctl-cancel').addEventListener('click', () => $('ctl-dialog').close());
+$('ctl-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.submitter;
+  if (btn) btn.disabled = true;
+  try {
+    await ctl.unlock($('ctl-token').value);
+    $('ctl-token').value = '';
+    $('ctl-dialog').close();
+    if (last) render(last);
+  } catch (err) {
+    $('ctl-form-msg').textContent = err.status === 401 ? t('ctl.err.badtoken') : t('ctl.err.check', { msg: err.message });
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
 
 /* ---------- controls ---------- */
 let source = pickSource(), paused = false;

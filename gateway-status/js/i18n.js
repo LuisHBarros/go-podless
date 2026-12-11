@@ -165,6 +165,26 @@ const en = {
   'try.back': 'Back to live',
   'try.showing': 'Showing the pasted JSON.',
   'try.invalid': ({ msg }) => `Invalid JSON: ${msg}`,
+  // manual scaling
+  'btn.unlock': 'Manage', 'btn.lock': 'Lock controls',
+  'th.ctl': 'Scale by hand',
+  'st.held': 'held by hand', 'st.heldstop': 'stopped by hand',
+  'row.held': ({ n }) => `held at ${n} by hand`,
+  'ctl.title': 'Manage the apps',
+  'ctl.intro': 'Enter the control token to scale apps by hand. The token stays in this tab only and is sent only to this page\'s own gateway.',
+  'ctl.label': 'Control token', 'ctl.unlock': 'Unlock', 'ctl.cancel': 'Cancel',
+  'ctl.down': ({ app, n }) => `Scale ${app} down to ${n} and hold it`,
+  'ctl.up': ({ app, n }) => `Scale ${app} up to ${n} and hold it`,
+  'ctl.stop': 'Stop', 'ctl.stop.aria': ({ app }) => `Stop ${app} and keep it stopped`,
+  'ctl.auto': 'Auto', 'ctl.auto.aria': ({ app }) => `Let the gateway scale ${app} on its own again`,
+  'ctl.confirmstop': ({ app }) => `Stop ${app}? It will answer 503 to every request until you press Auto.`,
+  'ctl.done.hold': ({ app, n }) => `${app} is held at ${n} ${n === 1 ? 'replica' : 'replicas'}. Press Auto to hand it back to the gateway.`,
+  'ctl.done.auto': ({ app }) => `The gateway scales ${app} on its own again.`,
+  'ctl.err': ({ app, msg }) => `Could not change ${app}: ${msg}`,
+  'ctl.err.token': 'The control token is no longer accepted. Press Manage to unlock again.',
+  'ctl.err.badtoken': 'That token is not right.',
+  'ctl.err.check': ({ msg }) => `Could not check the token: ${msg}`,
+  'ep.manual': 'The replica count someone held the app at from the dashboard, or null when the gateway scales it on its own. <code>gateway.controls</code> says whether the gateway has the controls on',
 };
 
 const ptBR = {
@@ -296,6 +316,26 @@ const ptBR = {
   'try.back': 'Voltar aos dados ao vivo',
   'try.showing': 'Mostrando o JSON colado.',
   'try.invalid': ({ msg }) => `JSON inválido: ${msg}`,
+  // escala manual
+  'btn.unlock': 'Gerenciar', 'btn.lock': 'Bloquear controles',
+  'th.ctl': 'Escala manual',
+  'st.held': 'fixado à mão', 'st.heldstop': 'parado à mão',
+  'row.held': ({ n }) => `fixado em ${n} à mão`,
+  'ctl.title': 'Gerenciar os apps',
+  'ctl.intro': 'Digite o token de controle para escalar os apps à mão. O token fica só nesta aba e só é enviado ao gateway desta própria página.',
+  'ctl.label': 'Token de controle', 'ctl.unlock': 'Desbloquear', 'ctl.cancel': 'Cancelar',
+  'ctl.down': ({ app, n }) => `Reduzir ${app} para ${n} e fixar`,
+  'ctl.up': ({ app, n }) => `Aumentar ${app} para ${n} e fixar`,
+  'ctl.stop': 'Parar', 'ctl.stop.aria': ({ app }) => `Parar ${app} e mantê-lo parado`,
+  'ctl.auto': 'Auto', 'ctl.auto.aria': ({ app }) => `Deixar o gateway escalar ${app} sozinho de novo`,
+  'ctl.confirmstop': ({ app }) => `Parar ${app}? Ele vai responder 503 a toda requisição até você clicar em Auto.`,
+  'ctl.done.hold': ({ app, n }) => `${app} está fixado em ${n} ${n === 1 ? 'réplica' : 'réplicas'}. Clique em Auto para devolvê-lo ao gateway.`,
+  'ctl.done.auto': ({ app }) => `O gateway volta a escalar ${app} sozinho.`,
+  'ctl.err': ({ app, msg }) => `Não foi possível alterar ${app}: ${msg}`,
+  'ctl.err.token': 'O token de controle não é mais aceito. Clique em Gerenciar para desbloquear de novo.',
+  'ctl.err.badtoken': 'Esse token não está certo.',
+  'ctl.err.check': ({ msg }) => `Não foi possível verificar o token: ${msg}`,
+  'ep.manual': 'O número de réplicas em que alguém fixou o app pelo painel, ou null quando o gateway o escala sozinho. <code>gateway.controls</code> diz se o gateway está com os controles ligados',
 };
 
 const TABLES = { en, 'pt-BR': ptBR };

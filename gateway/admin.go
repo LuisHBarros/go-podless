@@ -16,9 +16,11 @@ import (
 //	/status    → JSON with the state of the apps
 //	/healthz   → 200 when the process responds
 //	/readyz    → 200 when the Kubernetes cache is synced
+//	/control/  → manual scaling, only with a control token (see control.go)
 func (g *gateway) adminHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/status", g.handleStatus)
+	g.registerControl(mux)
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok\n"))
 	})

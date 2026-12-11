@@ -30,24 +30,31 @@ type GatewayInfo struct {
 	NodePort                 int      `json:"nodePort"`
 	IdleTimeoutSeconds       int      `json:"idleTimeoutSeconds"`
 	DiscoveryIntervalSeconds int      `json:"discoveryIntervalSeconds"`
+	// Controls is true when the /control/ routes are on (a control token is configured).
+	Controls bool `json:"controls"`
+	// MaxReplicas is the most replicas a manual hold or gateway/replicas can ask for.
+	MaxReplicas int `json:"maxReplicas"`
 }
 
 type AppStatus struct {
-	Name                  string      `json:"name"`
-	Namespace             string      `json:"namespace"`
-	Host                  string      `json:"host"`
-	Description           string      `json:"description,omitempty"` // annotation kubernetes.io/description
-	Port                  int         `json:"port"`
-	State                 string      `json:"state"` // running | waking | stopping | stopped
-	ReadyReplicas         int32       `json:"readyReplicas"`
-	DesiredReplicas       int32       `json:"desiredReplicas"`
-	ActiveRequests        int64       `json:"activeRequests"`
-	RequestsPerSecond     float64     `json:"requestsPerSecond"` // average over the last 10 s, 1 decimal place
-	LastRequestAt         *time.Time  `json:"lastRequestAt"`
-	IdleShutdownInSeconds *int        `json:"idleShutdownInSeconds"`
-	Resources             Resources   `json:"resources"`
-	Usage                 *Usage      `json:"usage"`
-	Pods                  []PodStatus `json:"pods"`
+	Name                  string     `json:"name"`
+	Namespace             string     `json:"namespace"`
+	Host                  string     `json:"host"`
+	Description           string     `json:"description,omitempty"` // annotation kubernetes.io/description
+	Port                  int        `json:"port"`
+	State                 string     `json:"state"` // running | waking | stopping | stopped
+	ReadyReplicas         int32      `json:"readyReplicas"`
+	DesiredReplicas       int32      `json:"desiredReplicas"`
+	ActiveRequests        int64      `json:"activeRequests"`
+	RequestsPerSecond     float64    `json:"requestsPerSecond"` // average over the last 10 s, 1 decimal place
+	LastRequestAt         *time.Time `json:"lastRequestAt"`
+	IdleShutdownInSeconds *int       `json:"idleShutdownInSeconds"`
+	// ManualReplicas is the replica count someone held the app at through /control/, or null
+	// when the gateway scales it on its own.
+	ManualReplicas *int32      `json:"manualReplicas"`
+	Resources      Resources   `json:"resources"`
+	Usage          *Usage      `json:"usage"`
+	Pods           []PodStatus `json:"pods"`
 }
 
 type Resources struct {
@@ -106,6 +113,8 @@ func (g *gateway) status(ctx context.Context) StatusResponse {
 			NodePort:                 g.cfg.NodePort,
 			IdleTimeoutSeconds:       int(g.cfg.IdleTimeout / time.Second),
 			DiscoveryIntervalSeconds: int(g.cfg.DiscoveryInterval / time.Second),
+			Controls:                 g.controlsEnabled(),
+			MaxReplicas:              maxWakeReplicas,
 		},
 		Apps: []AppStatus{},
 	}
@@ -157,7 +166,11 @@ func (g *gateway) status(ctx context.Context) StatusResponse {
 			t := c.lastRequest.UTC().Truncate(time.Second)
 			s.LastRequestAt = &t
 		}
-		if desired >= 1 && c.active == 0 {
+		hold := a.held()
+		if hold != noHold {
+			s.ManualReplicas = &hold
+		}
+		if desired >= 1 && c.active == 0 && hold == noHold {
 			left := int(math.Ceil((g.cfg.IdleTimeout - now.Sub(c.last)).Seconds()))
 			left = max(left, 0)
 			s.IdleShutdownInSeconds = &left

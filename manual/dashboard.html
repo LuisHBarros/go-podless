@@ -27,6 +27,8 @@
 <li><b>The scene</b>: the Internet, Caddy, the gateway, one plate per namespace, and for each app its Service and its Deployment, with one shipping container per pod.</li>
 <li><b>The apps table</b>: host, port, state, replicas, CPU, memory, requests per second and time until shutdown.</li>
 </ul>
+<h2>Scaling by hand</h2>
+<p>If the gateway has a control token, a <b>Manage</b> button appears at the top. Enter the token and the apps table gets a <b>Scale by hand</b> column: <b>−</b> and <b>+</b> change the replicas and hold them, <b>Stop</b> holds the app at 0 (it answers 503 until you release it), and <b>Auto</b> hands it back to the gateway. The token stays in that browser tab only. Without it, the page is read-only, as before. See <a href="admin-endpoints.html">Admin endpoints</a> to turn it on.</p>
 <h2>Reading the scene</h2>
 <table>
 <thead><tr><th>You see</th><th>It means</th></tr></thead>

@@ -225,3 +225,21 @@ textarea{width:100%;min-height:200px;font:14px/1.5 "Geist Mono",ui-monospace,mon
 .tip dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce){.tip{transition:none;translate:none}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.tip{background:light-dark(rgba(255,255,255,.9),rgba(29,31,34,.9))}}
+
+/* manual scaling: a column that only appears once the controls are unlocked */
+.stack:not(.ctl-on) .ctl{display:none}
+.ctl-row{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ctl-row .num{min-width:2ch;text-align:center;font-weight:600}
+.ctl-row button{min-height:34px;padding:0 10px;font-size:14px}
+.ctl-row button[data-act=up],.ctl-row button[data-act=down]{min-width:34px;padding:0;font-size:18px}
+button:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+#ctl-msg{margin:10px 0 0}
+#ctl-msg.warn{color:light-dark(#b3172d,#ff8593)}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:20px 22px;max-width:min(440px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(17,18,20,.45)}
+dialog p{margin:0 0 12px}
+dialog label{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+dialog input{width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:15px "Geist Mono",ui-monospace,monospace}
+dialog input:focus-visible{outline:3px solid var(--run);outline-offset:2px}
+#ctl-form-msg:empty{display:none}
+@media(max-width:600px){.stack td.ctl{flex-wrap:wrap}}
