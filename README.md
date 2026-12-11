@@ -149,6 +149,9 @@ Waking an app was not run here, because it scales a real Deployment. To try it, 
 3. sends parallel load;
 4. counts the requests each pod served.
 
+For heavier load, [`loadtest/`](loadtest/README.md) sends 100,000 requests (configurable) and
+reports status codes, latency percentiles, throughput and the cold-start time of the first request.
+
 Open the dashboard at `http://localhost:30081/`.
 
 ### 4. Put a TLS proxy in front
