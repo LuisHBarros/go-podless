@@ -1,0 +1,61 @@
+# Checks every push to main and every pull request. The VPS updater
+# (gateway/deploy/updater/) deploys a commit on main only after the jobs below passed on it,
+# so their names are what it looks for: keep REQUIRED_CHECKS in its env file in step with them.
+# Read-only token, no secrets: safe to run on pull requests from forks.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A new push to a PR makes the old run useless; on main every commit keeps its own result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Go vet and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: gateway/go.mod
+          cache-dependency-path: gateway/go.sum
+      - name: go vet
+        run: go vet ./...
+      - name: go test -race
+        run: go test -race ./...
+
+  image:
+    name: Gateway image build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: docker build
+        # Same command as gateway/deploy/deploy.sh and the updater; the image is not pushed anywhere.
+        run: docker build -f gateway/Dockerfile -t "dev.local/gateway:ci-${GITHUB_SHA::12}" .
+
+  scripts:
+    name: Deploy scripts lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        # shellcheck is preinstalled on ubuntu-latest.
+        run: shellcheck --severity=warning gateway/deploy/*.sh gateway/deploy/updater/*.sh
