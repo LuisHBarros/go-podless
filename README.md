@@ -203,7 +203,9 @@ These are environment variables on the gateway container
 | `GATEWAY_ADMIN_ADDR` | `:8081` | Admin listener. |
 | `GATEWAY_NODE_PORT` | `30080` | Only reported in `/status`. |
 | `GATEWAY_UI_DIR` | `/ui` | Dashboard folder. Set it to empty to turn off `/ui/` and the `/` redirect. |
-| `GATEWAY_CORS_ORIGIN` | *(unset)* | `Access-Control-Allow-Origin` for `/status`. |
+| `GATEWAY_CORS_ORIGIN` | *(unset)* | `Access-Control-Allow-Origin` for `/status`. Never sent on `/control/`. |
+| `GATEWAY_CONTROL_TOKEN_FILE` | `/etc/gateway-control/token` in the manifest | File with the token for [manual scaling](#manual-scaling). A missing file turns the controls off. |
+| `GATEWAY_CONTROL_TOKEN` | *(unset)* | The same token as a plain variable, for local runs. Setting both turns the controls off. |
 | `KUBECONFIG` | *(unset)* | Use this kubeconfig instead of the in-cluster ServiceAccount. |
 
 Durations use Go syntax (`30s`, `10m`) and must be positive. An invalid value stops the gateway at
@@ -218,6 +220,91 @@ startup.
 | `/status` | App state as JSON. `GET` and `HEAD` only (other methods get `405`). Fields are described in [gateway-status/README.md](gateway-status/README.md#status-fields). |
 | `/healthz` | `200 ok` while the process runs (liveness probe). |
 | `/readyz` | `200 ok` once the Kubernetes cache has synced, `503` before that (readiness probe). |
+| `GET /control/session` | `204` when the bearer token is right. Only with a control token. |
+| `PUT /control/apps/{namespace}/{name}/replicas` | Body `{"replicas": N}`, `0` to `10`: scales the app to N and holds it there. Only with a control token. |
+| `DELETE /control/apps/{namespace}/{name}/replicas` | Releases the hold. Only with a control token. |
+| `POST /control/apps/{namespace}/{name}/loadtest` | Body `{"requests": N}`, `1` to `100000` (default `1000`), with optional `concurrency` (`1` to `200`, default `50`), `rampSeconds` (`0` to `60`) and `path` (default `/`): starts a [load test](#load-test-from-the-dashboard), `202`. `409` while one runs. Only with a control token. |
+| `GET /control/loadtest` | The load test in progress, or the last one, with its result. Only with a control token. |
+| `DELETE /control/loadtest` | Stops the load test in progress; what was sent is kept. Only with a control token. |
+
+## Manual scaling
+
+The dashboard can scale each app up or down by hand. It is off until the gateway has a control token,
+and the page stays read-only for anyone without it.
+
+**A manual change is a hold.** The app stays at the count you set until you press **Auto** (or send
+`DELETE`):
+
+- held at 1 or more, the idle timeout does not apply, so the app keeps running with no traffic;
+- held at 0 (**Stop**), requests get `503` instead of waking it, so it stays down;
+- after **Auto**, the gateway takes over again: the count stays as it is, a running app gets a full
+  idle timeout from that moment, and a stopped one wakes on its next request.
+
+Holds live in the gateway's memory. A restart, which every deploy causes, releases them all.
+
+**Turning it on.** Create the Secret the manifest already mounts (it is optional, so the gateway runs
+fine without it), then restart the gateway:
+
+```sh
+kubectl -n default create secret generic gateway-control --from-literal=token="$(openssl rand -hex 32)"
+kubectl -n default rollout restart deploy/gateway
+kubectl -n default get secret gateway-control -o jsonpath='{.data.token}' | base64 -d   # the token to paste in Manage
+```
+
+A token shorter than 32 characters, or one with spaces inside, keeps the controls off and logs a
+warning. To change the token, replace the Secret and restart the gateway.
+
+**How it is protected.**
+
+- Every `/control/` request needs the token, as `Authorization: Bearer <token>` or
+  `X-Control-Token: <token>` (the dashboard sends the second, so a proxy's `basic_auth` can keep the
+  `Authorization` header). It is compared in constant time. Wrong tokens get `401` and are logged at
+  most once a minute.
+- Browsers never add those headers on their own, so another site can't make a visitor's browser send a
+  scale request (CSRF). On top of that, requests a browser marks as cross-site (`Sec-Fetch-Site`) get
+  `403`, `PUT` must be `application/json`, and no CORS preflight is ever approved.
+- Only apps the gateway publishes can be scaled, from 0 to 10 replicas. Kubernetes RBAC still has the
+  last word: a Deployment the gateway's Role doesn't cover gets `403`.
+- `/status` and the dashboard stay open. A proxy in front only needs to forward `/control/` too,
+  with its headers.
+
+```sh
+curl -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"replicas": 2}' localhost:30081/control/apps/default/books/replicas
+curl -X DELETE -H "Authorization: Bearer $TOKEN" localhost:30081/control/apps/default/books/replicas
+```
+
+## Load test from the dashboard
+
+Once the controls are unlocked, each app has a **Load test** button. Type how many requests to send
+(and, if you like, how many in flight and the path), press **Start**, and a panel under the table
+shows the progress, then the result: status codes, transport errors, the first request alone (the
+cold start, if the app was asleep), latency p50/p95/p99/max and throughput. **Stop** ends a run early
+and keeps what was measured. A reloaded page finds the run again.
+
+The gateway does the sending, with the same runner as [`loadtest/`](loadtest/README.md). It sends the
+requests to its own app port on `127.0.0.1` with the app's `Host` header, so they take the path real
+traffic takes through the gateway, wake-up included, and can only reach apps the gateway publishes.
+They don't pass through Caddy or TLS, so the times leave those out; use `loadtest/` from your own
+machine to measure the whole path.
+
+Limits, checked by the gateway whatever the page sends:
+
+- `1` to `100000` requests (the same 100,000 the CLI sends by default), `1` to `200` in flight,
+  ramp-up up to 60 s, and a path that starts with a single `/`;
+- one run at a time across all apps (`409` otherwise), and a run still going after 15 minutes is
+  stopped;
+- the same token and CSRF rules as manual scaling. The result lives in memory until the next run or
+  restart.
+
+The requests use the gateway's own CPU and the app's pods like real traffic, and they wake a sleeping
+app, which then stays up for the idle timeout. The page asks again before a run above 10,000.
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"requests": 5000, "concurrency": 20}' localhost:30081/control/apps/default/books/loadtest
+curl -H "Authorization: Bearer $TOKEN" localhost:30081/control/loadtest
+```
 
 ## Development
 
@@ -244,7 +331,9 @@ that Go does not know about. Copy the file to `gateway/testdata/` after editing 
   restart, each running app gets a full idle timeout before shutdown.
 - **Every request counts as traffic**, including bots, crawlers and uptime checks, so they keep apps
   awake.
-- **Broad scaling permission.** The Role can scale any Deployment in the watched namespaces.
+- **Broad scaling permission.** The Role can scale any Deployment in the watched namespaces. Narrow it
+  with `resourceNames` on `deployments/scale` to the apps you publish.
+- **Manual holds are not saved.** A gateway restart releases every hold.
 - **Plain HTTP to the apps.** The gateway talks to apps over plain HTTP, and TLS ends at the edge
   proxy.
 

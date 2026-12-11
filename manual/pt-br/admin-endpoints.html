@@ -27,6 +27,12 @@
 <tr><td><code>/status</code></td><td>O estado de todos os apps em JSON. Só <code>GET</code> e <code>HEAD</code>; qualquer outro método recebe <code>405</code>.</td></tr>
 <tr><td><code>/healthz</code></td><td><code>200 ok</code> enquanto o processo roda. A liveness probe.</td></tr>
 <tr><td><code>/readyz</code></td><td><code>200 ok</code> depois que o cache do Kubernetes sincronizou, <code>503</code> antes disso. A readiness probe.</td></tr>
+<tr><td><code>GET /control/session</code></td><td><code>204</code> quando o token de controle está certo.</td></tr>
+<tr><td><code>PUT /control/apps/{namespace}/{name}/replicas</code></td><td>Corpo <code>{"replicas": N}</code>, de 0 a 10: escala o app para N e o fixa ali.</td></tr>
+<tr><td><code>DELETE /control/apps/{namespace}/{name}/replicas</code></td><td>Solta o app, e o gateway volta a escalá-lo sozinho.</td></tr>
+<tr><td><code>POST /control/apps/{namespace}/{name}/loadtest</code></td><td>Corpo <code>{"requests": N}</code>, de 1 a 100000 (padrão 1000), com <code>concurrency</code> (1 a 200), <code>rampSeconds</code> (0 a 60) e <code>path</code> opcionais: o gateway faz um teste de carga no app pela sua própria porta de apps. <code>409</code> enquanto um teste roda.</td></tr>
+<tr><td><code>GET /control/loadtest</code></td><td>O teste em andamento, ou o último, com o resultado.</td></tr>
+<tr><td><code>DELETE /control/loadtest</code></td><td>Para o teste em andamento e guarda o que ele mediu.</td></tr>
 </tbody>
 </table>
 <h2>O /status num fôlego só</h2>
@@ -38,7 +44,13 @@
 <li>Os campos <code>usage</code> ficam <code>null</code> até o metrics-server informar o pod. A CPU vem em milicores (<code>180m</code>) e a memória arredondada para cima em Mi (<code>210Mi</code>).</li>
 </ul>
 <p>O contrato completo, com os quatro estados, é o <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/status.example.json"><code>status.example.json</code></a>, e cada campo está descrito no <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway-status/README.md#status-fields">README do dashboard</a> (em inglês).</p>
-<aside class="warn"><p>Nenhum desses endpoints tem autenticação. Mantenha a porta de administração atrás de um proxy com senha. Veja <a href="going-public.html">Indo para a internet</a>.</p></aside>
+<h2>Escala manual</h2>
+<p>As rotas <code>/control/</code> só existem quando o gateway tem um token de controle: crie o Secret <code>gateway-control</code> que o manifesto monta e reinicie o gateway.</p>
+<pre><code>kubectl -n default create secret generic gateway-control --from-literal=token="$(openssl rand -hex 32)"
+kubectl -n default rollout restart deploy/gateway</code></pre>
+<p>Toda requisição precisa do token, como <code>Authorization: Bearer &lt;token&gt;</code> ou <code>X-Control-Token: &lt;token&gt;</code>. Requisições que o navegador marca como de outro site são recusadas, o <code>PUT</code> precisa ser JSON e nenhum preflight de CORS é aprovado, então outro site não consegue escalar seus apps pelo navegador de um visitante. Só os apps que o gateway publica podem ser escalados, e a Role do gateway no Kubernetes continua tendo a palavra final.</p>
+<p>Uma mudança manual <b>fixa</b> o app: fixado em 1 ou mais, o tempo ocioso não vale; fixado em 0, as requisições recebem <code>503</code> em vez de acordar o app. Ao soltar, o gateway volta a cuidar dele, com um tempo ocioso completo a partir daquele momento. Os apps fixados ficam na memória, então um reinício solta todos.</p>
+<aside class="warn"><p>Os outros endpoints não têm autenticação. Mantenha a porta de administração atrás de um proxy e encaminhe dela só o <code>/status</code>, o dashboard e o <code>/control/</code>. Veja <a href="going-public.html">Indo para a internet</a>.</p></aside>
 </article>
 </main>
 </div>

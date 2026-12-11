@@ -32,7 +32,9 @@
 <tr><td><code>GATEWAY_ADMIN_ADDR</code></td><td><code>:8081</code></td><td>Admin listener.</td></tr>
 <tr><td><code>GATEWAY_NODE_PORT</code></td><td><code>30080</code></td><td>Only reported in <code>/status</code>. Doesn't change any port.</td></tr>
 <tr><td><code>GATEWAY_UI_DIR</code></td><td><code>/ui</code></td><td>Dashboard folder. Set it to empty to turn off <code>/ui/</code> and the <code>/</code> redirect.</td></tr>
-<tr><td><code>GATEWAY_CORS_ORIGIN</code></td><td><i>unset</i></td><td><code>Access-Control-Allow-Origin</code> for <code>/status</code>, for a dashboard hosted elsewhere.</td></tr>
+<tr><td><code>GATEWAY_CORS_ORIGIN</code></td><td><i>unset</i></td><td><code>Access-Control-Allow-Origin</code> for <code>/status</code>, for a dashboard hosted elsewhere. Never sent on <code>/control/</code>.</td></tr>
+<tr><td><code>GATEWAY_CONTROL_TOKEN_FILE</code></td><td><code>/etc/gateway-control/token</code> in the manifest</td><td>File with the token for manual scaling (<a href="admin-endpoints.html">Admin endpoints</a>). A missing file turns the controls off.</td></tr>
+<tr><td><code>GATEWAY_CONTROL_TOKEN</code></td><td><i>unset</i></td><td>The same token as a plain variable, for local runs. At least 32 characters; setting both turns the controls off.</td></tr>
 <tr><td><code>KUBECONFIG</code></td><td><i>unset</i></td><td>Use this kubeconfig instead of the in-cluster ServiceAccount.</td></tr>
 </tbody>
 </table>

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +23,16 @@ type config struct {
 	MetricsTTL        time.Duration // GATEWAY_METRICS_TTL: cache for metrics-server data
 	UIDir             string        // GATEWAY_UI_DIR: dashboard folder; empty disables /ui/
 	CORSOrigin        string        // GATEWAY_CORS_ORIGIN: Access-Control-Allow-Origin for /status
+	// ControlToken turns on the /control/ routes (manual scaling) when set. It comes from
+	// GATEWAY_CONTROL_TOKEN_FILE (a mounted Secret) or GATEWAY_CONTROL_TOKEN. Empty disables them.
+	ControlToken string
+	// ControlWarning explains why a configured token was not used, for the startup log.
+	ControlWarning string
 }
+
+// minControlToken is the shortest token accepted. A short token could be guessed, so the
+// controls stay off instead of running with it.
+const minControlToken = 32
 
 func defaultConfig() config {
 	return config{
@@ -61,6 +73,8 @@ func loadConfig(lookupEnv func(string) (string, bool)) (config, error) {
 	str("GATEWAY_UI_DIR", &c.UIDir)
 	str("GATEWAY_CORS_ORIGIN", &c.CORSOrigin)
 
+	c.ControlToken, c.ControlWarning = controlToken(lookupEnv, os.ReadFile)
+
 	if v := getenv("GATEWAY_NODE_PORT"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -86,6 +100,39 @@ func loadConfig(lookupEnv func(string) (string, bool)) (config, error) {
 		*dst = d
 	}
 	return c, nil
+}
+
+// controlToken reads the token for the /control/ routes. Any problem turns the controls off and
+// returns a warning instead of an error: the gateway keeps routing traffic either way, and a
+// missing Secret (the default) is not a mistake.
+func controlToken(lookupEnv func(string) (string, bool), readFile func(string) ([]byte, error)) (token, warning string) {
+	file, _ := lookupEnv("GATEWAY_CONTROL_TOKEN_FILE")
+	env, _ := lookupEnv("GATEWAY_CONTROL_TOKEN")
+	file, env = strings.TrimSpace(file), strings.TrimSpace(env)
+	switch {
+	case file != "" && env != "":
+		return "", "both GATEWAY_CONTROL_TOKEN and GATEWAY_CONTROL_TOKEN_FILE are set; manual controls are off"
+	case file != "":
+		b, err := readFile(file)
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", "" // optional Secret not created: controls off, nothing to warn about
+		}
+		if err != nil {
+			return "", fmt.Sprintf("reading %s: %v; manual controls are off", file, err)
+		}
+		token = strings.TrimSpace(string(b))
+	default:
+		token = env
+	}
+	switch {
+	case token == "":
+		return "", ""
+	case len(token) < minControlToken:
+		return "", fmt.Sprintf("the control token has %d characters, fewer than %d; manual controls are off", len(token), minControlToken)
+	case strings.ContainsAny(token, " \t\r\n"):
+		return "", "the control token contains whitespace; manual controls are off"
+	}
+	return token, ""
 }
 
 func splitList(s string) []string {

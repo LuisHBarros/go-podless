@@ -20,6 +20,7 @@ export function normalize(raw) {
       requestsPerSecond: a.requestsPerSecond == null ? null : Number(a.requestsPerSecond) || 0,
       lastRequestAt: a.lastRequestAt ?? null,
       idleShutdownInSeconds: a.idleShutdownInSeconds == null ? null : Number(a.idleShutdownInSeconds),
+      manualReplicas: a.manualReplicas == null ? null : Number(a.manualReplicas) || 0,
       limits: { cpu: String(a.resources?.limits?.cpu ?? '—'), memory: String(a.resources?.limits?.memory ?? '—') },
       limitsQ: { cpu: parseCpu(a.resources?.limits?.cpu), memory: parseMem(a.resources?.limits?.memory) },
       pods: (Array.isArray(a.pods) ? a.pods : []).map((p) => ({ name: String(p.name ?? ''), ready: p.ready !== false, usage: usageOf(p.usage) })),
@@ -39,6 +40,7 @@ export function normalize(raw) {
     gateway: {
       namespaces: [...new Set([...nsList, ...apps.map((a) => a.namespace)])], nodePort: Number(g.nodePort) || 30080,
       idleTimeoutSeconds: Number(g.idleTimeoutSeconds) || 600,
+      controls: g.controls === true, maxReplicas: Number(g.maxReplicas) || 10,
     },
     apps,
   };

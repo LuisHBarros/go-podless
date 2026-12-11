@@ -23,6 +23,7 @@
     <div class="controls">
       <button id="replay" type="button" data-i18n="btn.refresh">Refresh</button>
       <button id="pause" type="button" aria-pressed="false">Pause</button>
+      <button id="unlock" type="button" hidden>Manage</button>
       <a class="btn" id="manual" href="https://luishbarros.github.io/go-podless/manual/" data-i18n="btn.manual">Manual</a>
       <div class="lang" id="lang" role="group" aria-label="Language" data-i18n-aria="lang.group"></div>
     </div>
@@ -56,10 +57,13 @@
     <h2 data-i18n="apps.title">Registered apps</h2>
     <div class="panel">
       <table class="stack">
-        <thead><tr><th data-i18n="th.app">App</th><th data-i18n="th.host">Host</th><th class="num" data-i18n="th.port">Port</th><th data-i18n="th.state">State</th><th class="num" data-i18n="th.replicas">Replicas</th><th class="num" data-i18n="th.cpu">CPU in use</th><th class="num" data-i18n="th.mem">Memory in use</th><th class="num" data-i18n="th.rps">Req/s</th><th class="num" data-i18n="th.stops">Stops in</th></tr></thead>
+        <thead><tr><th data-i18n="th.app">App</th><th data-i18n="th.host">Host</th><th class="num" data-i18n="th.port">Port</th><th data-i18n="th.state">State</th><th class="num" data-i18n="th.replicas">Replicas</th><th class="num" data-i18n="th.cpu">CPU in use</th><th class="num" data-i18n="th.mem">Memory in use</th><th class="num" data-i18n="th.rps">Req/s</th><th class="num" data-i18n="th.stops">Stops in</th><th class="ctl" data-i18n="th.ctl">Controls</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
+    <p id="ctl-msg" class="muted" aria-live="polite" hidden></p>
+    <p id="lt-msg" class="muted" aria-live="polite" hidden></p>
+    <div id="lt" class="panel lt" aria-live="polite" hidden></div>
   </section>
 
   <section>
@@ -77,6 +81,7 @@
           <tr><td><code>requestsPerSecond</code></td><td data-i18n="type.numornot">number or missing</td><td data-i18n="ep.rps">Finished requests per second, averaged over the last 10 closed seconds (1 decimal place). Without the field, the card shows —</td></tr>
           <tr><td><code>lastRequestAt</code></td><td data-i18n="type.dateornull">ISO date or null</td><td data-i18n="ep.last">Start of the most recent request; null if none since the gateway started</td></tr>
           <tr><td><code>idleShutdownInSeconds</code></td><td data-i18n="type.numornull">number or null</td><td data-i18n="ep.idle">idleTimeout minus the idle time; null if there are active requests or the app is stopped</td></tr>
+          <tr><td><code>apps[].manualReplicas</code></td><td data-i18n="type.numornull">number or null</td><td data-i18n-html="ep.manual">The replica count someone held the app at from the dashboard, or null when the gateway scales it on its own. <code>gateway.controls</code> says whether the gateway has the controls on</td></tr>
           <tr><td><code>resources.limits.cpu</code>, <code>memory</code></td><td data-i18n="type.string">string</td><td data-i18n="ep.limits">Pod limits (sum of the containers), as written in the manifest</td></tr>
           <tr><td><code>apps[].pods[]</code></td><td data-i18n="type.list">list</td><td data-i18n-html="ep.pods"><code>name</code>, <code>ready</code> and <code>usage</code> of each pod of the Deployment. <code>usage</code> comes from <code>metrics.k8s.io</code> and is optional</td></tr>
           <tr><td><code>apps[].usage.cpu</code>, <code>memory</code></td><td data-i18n="type.strornot">string or missing</td><td data-i18n-html="ep.usage">Sum of the pods' usage. If missing, the page sums <code>pods[].usage</code></td></tr>
@@ -96,6 +101,31 @@
     </details>
   </section>
 </div>
+<dialog id="ctl-dialog" aria-labelledby="ctl-title">
+  <form id="ctl-form">
+    <h2 id="ctl-title" data-i18n="ctl.title">Manage the apps</h2>
+    <p data-i18n="ctl.intro">Enter the control token to scale apps by hand. The token stays in this tab only and is sent only to this page's own gateway.</p>
+    <label for="ctl-token" data-i18n="ctl.label">Control token</label>
+    <input id="ctl-token" type="password" autocomplete="current-password" spellcheck="false" required>
+    <p id="ctl-form-msg" class="warn" aria-live="polite"></p>
+    <div class="row"><button type="submit" data-i18n="ctl.unlock">Unlock</button><button type="button" id="ctl-cancel" data-i18n="ctl.cancel">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="lt-dialog" aria-labelledby="lt-title">
+  <form id="lt-form" novalidate>
+    <h2 id="lt-title">Load test</h2>
+    <p><span data-i18n="lt.intro">The gateway sends the requests itself, to its own app port with this host:</span> <code id="lt-host"></code></p>
+    <label for="lt-n" data-i18n="lt.n">Number of requests</label>
+    <input id="lt-n" type="number" inputmode="numeric" min="1" step="1" required>
+    <small id="lt-n-hint" class="muted"></small>
+    <label for="lt-c" data-i18n="lt.c">Requests in flight at once</label>
+    <input id="lt-c" type="number" inputmode="numeric" min="1" step="1" required>
+    <label for="lt-path" data-i18n="lt.path">Path</label>
+    <input id="lt-path" type="text" spellcheck="false" autocomplete="off" value="/">
+    <p id="lt-form-msg" class="warn" aria-live="polite"></p>
+    <div class="row"><button type="submit" data-i18n="lt.start">Start</button><button type="button" id="lt-cancel" data-i18n="ctl.cancel">Cancel</button></div>
+  </form>
+</dialog>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

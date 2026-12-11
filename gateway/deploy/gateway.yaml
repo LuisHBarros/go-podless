@@ -20,6 +20,9 @@ spec:
     spec:
       serviceAccountName: gateway
       terminationGracePeriodSeconds: 30
+      securityContext:
+        # Lets the non-root container read the control token Secret (mounted 0440).
+        fsGroup: 65532
       containers:
         - name: gateway
           image: dev.local/gateway:v1
@@ -33,6 +36,13 @@ spec:
               value: "1m"
             - name: GATEWAY_NODE_PORT
               value: "30080"
+            # Manual scaling from the dashboard (/control/ on the admin port). Off until the
+            # gateway-control Secret exists; create it, then restart the gateway:
+            #   kubectl -n default create secret generic gateway-control \
+            #     --from-literal=token="$(openssl rand -hex 32)"
+            #   kubectl -n default rollout restart deploy/gateway
+            - name: GATEWAY_CONTROL_TOKEN_FILE
+              value: /etc/gateway-control/token
           ports:
             - name: http
               containerPort: 8080
@@ -54,6 +64,10 @@ spec:
               memory: 32Mi
             limits:
               memory: 128Mi
+          volumeMounts:
+            - name: control-token
+              mountPath: /etc/gateway-control
+              readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -62,6 +76,12 @@ spec:
             runAsGroup: 65532
             capabilities:
               drop: ["ALL"]
+      volumes:
+        - name: control-token
+          secret:
+            secretName: gateway-control
+            optional: true
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service

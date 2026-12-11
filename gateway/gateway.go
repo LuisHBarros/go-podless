@@ -52,7 +52,17 @@ type app struct {
 	// down is true after the gateway scaled the app to 0, until the cache shows
 	// spec.replicas=0 or the app is woken up. Covers the watch delay.
 	down atomic.Bool
+	// hold is the replica count someone set by hand through /control/, or -1 (noHold) when the
+	// gateway scales the app on its own. While held, the reaper leaves the app alone, and an app
+	// held at 0 answers 503 instead of waking up. Lives in memory: a restart clears it.
+	hold atomic.Int32
 }
+
+// noHold marks an app the gateway scales on its own (no manual hold).
+const noHold = -1
+
+// held returns the manual replica count, or noHold.
+func (a *app) held() int32 { return a.hold.Load() }
 
 // rateWindow is the requestsPerSecond window, in whole, already-closed seconds.
 const rateWindow = 10
@@ -131,6 +141,13 @@ type gateway struct {
 	mu     sync.RWMutex
 	apps   map[string]*app   // by host
 	warned map[string]string // Deployment → last warning, to avoid repeating it in the log
+
+	authFailures failureLog // rejected /control/ tokens, logged at most once a minute
+
+	load loadTester // load tests started from the dashboard (loadtest.go)
+	// loadTarget overrides the address load tests are sent to; nil means the gateway's own app
+	// port on the loopback address. Set in tests.
+	loadTarget *url.URL
 }
 
 func newGateway(cfg config, k8s kubernetes.Interface, cc *clusterCache, mc *metricsCache) *gateway {
@@ -167,6 +184,7 @@ func (g *gateway) newApp(d *appsv1.Deployment, host string, port int, sel labels
 		selectorKey: sel.String(),
 		last:        time.Now(),
 	}
+	a.hold.Store(noHold)
 	p := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: "http", Host: target})
 	director := p.Director
 	p.Director = func(r *http.Request) {
@@ -223,6 +241,10 @@ func (g *gateway) rebuild() {
 			continue
 		}
 		apps[host] = g.newApp(d, host, port, sel)
+		if old, ok := g.byKey(key); ok {
+			// Same Deployment, new host, port or selector: keep the manual hold.
+			apps[host].hold.Store(old.held())
+		}
 		log.Printf("%s: published at %s → %s", key, host, apps[host].target)
 	}
 	for host, old := range g.apps {
@@ -251,6 +273,23 @@ func (g *gateway) warn(key, msg string) {
 	}
 	g.warned[key] = msg
 	log.Printf("%s: %s", key, msg)
+}
+
+// byKey finds an app by namespace/name. Call with g.mu held.
+func (g *gateway) byKey(key string) (*app, bool) {
+	for _, a := range g.apps {
+		if a.key() == key {
+			return a, true
+		}
+	}
+	return nil, false
+}
+
+// lookupKey finds an app by namespace and Deployment name.
+func (g *gateway) lookupKey(namespace, name string) (*app, bool) {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	return g.byKey(namespace + "/" + name)
 }
 
 func (g *gateway) lookup(host string) (*app, bool) {
@@ -290,6 +329,10 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), g.cfg.WakeTimeout)
 	err := g.wake(ctx, a)
 	cancel()
+	if errors.Is(err, errHeldStopped) {
+		http.Error(w, "service stopped by the administrator", http.StatusServiceUnavailable)
+		return
+	}
 	if err != nil {
 		if r.Context().Err() == nil {
 			log.Printf("%s: did not wake up: %v", a.key(), err)
@@ -327,6 +370,10 @@ func (g *gateway) cachedReady(a *app) bool {
 // it only reads the cache; the API is called only when scaling is needed.
 func (g *gateway) wake(ctx context.Context, a *app) error {
 	a.scaling.Lock()
+	if a.held() == 0 {
+		a.scaling.Unlock()
+		return errHeldStopped
+	}
 	if !a.down.Load() && g.cachedReady(a) {
 		a.scaling.Unlock()
 		return nil
@@ -372,7 +419,11 @@ func wakeReplicas(d *appsv1.Deployment) int32 {
 	return int32(min(n, maxWakeReplicas))
 }
 
-// scaleUp wakes the Deployment with gateway/replicas replicas (default 1). It
+// errHeldStopped: the app was stopped by hand and stays at 0 until released.
+var errHeldStopped = errors.New("stopped by hand")
+
+// scaleUp wakes the Deployment with gateway/replicas replicas (default 1), or with the manual
+// hold when there is one. It
 // only touches apps at 0 replicas: it never scales a running app up or down.
 // Call with a.scaling held.
 func (g *gateway) scaleUp(ctx context.Context, a *app) error {
@@ -383,6 +434,9 @@ func (g *gateway) scaleUp(ctx context.Context, a *app) error {
 	}
 	if s.Spec.Replicas < 1 {
 		s.Spec.Replicas = wakeReplicas(g.cache.deployment(a.namespace, a.name))
+		if n := a.held(); n >= 1 {
+			s.Spec.Replicas = n
+		}
 		if _, err := api.UpdateScale(ctx, a.name, s, metav1.UpdateOptions{}); err != nil {
 			return err
 		}
@@ -422,6 +476,10 @@ func (g *gateway) reapOnce(ctx context.Context) {
 		desired := desiredReplicas(d)
 		if desired == 0 {
 			a.down.Store(false) // the cache has caught up with the scale to 0
+		}
+		if a.held() != noHold {
+			a.scaling.Unlock() // held by hand: the idle timeout does not apply
+			continue
 		}
 		c := a.counters()
 		if !a.down.Load() && desired > 0 && c.active == 0 && time.Since(c.last) >= g.cfg.IdleTimeout {

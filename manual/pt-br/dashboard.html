@@ -27,6 +27,10 @@
 <li><b>A cena</b>: a Internet, o Caddy, o gateway, uma placa por namespace e, para cada app, o Service e o Deployment, com um contêiner de navio por pod.</li>
 <li><b>A tabela de apps</b>: host, porta, estado, réplicas, CPU, memória, requisições por segundo e tempo até desligar.</li>
 </ul>
+<h2>Escala manual</h2>
+<p>Se o gateway tiver um token de controle, aparece um botão <b>Gerenciar</b> no topo. Digite o token e a tabela de apps ganha a coluna <b>Controles</b>: <b>−</b> e <b>+</b> mudam as réplicas e as fixam, <b>Parar</b> fixa o app em 0 (ele responde 503 até você soltá-lo) e <b>Auto</b> devolve o app ao gateway. O token fica só naquela aba do navegador. Sem ele, a página continua só de leitura, como antes. Veja <a href="admin-endpoints.html">Endpoints de administração</a> para ligar.</p>
+<h2>Teste de carga pela página</h2>
+<p>A mesma coluna tem um botão <b>Teste de carga</b> por app. Digite quantas requisições enviar, de 1 a 100.000, clique em <b>Iniciar</b>, e um painel abaixo da tabela mostra o progresso e depois o resultado: códigos de status, erros, a primeira requisição sozinha (o cold start, se o app estava dormindo), p50/p95/p99 e vazão. <b>Parar</b> encerra antes. O próprio gateway envia as requisições, para a sua porta de apps, então elas acordam o app como tráfego real, mas os tempos não incluem o Caddy e o TLS. Um teste por vez.</p>
 <h2>Lendo a cena</h2>
 <table>
 <thead><tr><th>Você vê</th><th>Significa</th></tr></thead>

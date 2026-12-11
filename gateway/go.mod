@@ -3,6 +3,7 @@ module github.com/LuisHBarros/go-podless/gateway
 go 1.26.0
 
 require (
+	github.com/LuisHBarros/go-podless/loadtest v0.0.0
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3
 	k8s.io/client-go v0.37.3
@@ -56,3 +57,6 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
+
+// The load-test runner lives in this repository, next to the gateway.
+replace github.com/LuisHBarros/go-podless/loadtest => ../loadtest

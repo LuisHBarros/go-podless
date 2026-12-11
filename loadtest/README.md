@@ -21,6 +21,9 @@ Total      10.12s, 1.4 MiB received
 (That output came from a local stand-in server that waits 3 s on its first request, not from a real
 cluster. Your numbers depend on the app, the machine and the network.)
 
+The runner itself is the `bench` package in [`bench/`](bench/bench.go). The gateway imports it for the
+dashboard's **Load test** button, so both measure the same way.
+
 ## What it does
 
 1. Sends **one request on its own** and times it. If the app was at 0 replicas, this is the request

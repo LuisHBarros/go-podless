@@ -32,7 +32,9 @@
 <tr><td><code>GATEWAY_ADMIN_ADDR</code></td><td><code>:8081</code></td><td>Listener de administração.</td></tr>
 <tr><td><code>GATEWAY_NODE_PORT</code></td><td><code>30080</code></td><td>Só aparece no <code>/status</code>. Não muda nenhuma porta.</td></tr>
 <tr><td><code>GATEWAY_UI_DIR</code></td><td><code>/ui</code></td><td>Pasta do dashboard. Deixe vazia para desligar o <code>/ui/</code> e o redirecionamento de <code>/</code>.</td></tr>
-<tr><td><code>GATEWAY_CORS_ORIGIN</code></td><td><i>não definida</i></td><td><code>Access-Control-Allow-Origin</code> para o <code>/status</code>, para um dashboard hospedado em outro lugar.</td></tr>
+<tr><td><code>GATEWAY_CORS_ORIGIN</code></td><td><i>não definida</i></td><td><code>Access-Control-Allow-Origin</code> para o <code>/status</code>, para um dashboard hospedado em outro lugar. Nunca enviado no <code>/control/</code>.</td></tr>
+<tr><td><code>GATEWAY_CONTROL_TOKEN_FILE</code></td><td><code>/etc/gateway-control/token</code> no manifesto</td><td>Arquivo com o token da escala manual (<a href="admin-endpoints.html">Endpoints de administração</a>). Sem o arquivo, os controles ficam desligados.</td></tr>
+<tr><td><code>GATEWAY_CONTROL_TOKEN</code></td><td><i>não definida</i></td><td>O mesmo token como variável comum, para rodar localmente. No mínimo 32 caracteres; definir as duas desliga os controles.</td></tr>
 <tr><td><code>KUBECONFIG</code></td><td><i>não definida</i></td><td>Usa este kubeconfig em vez da ServiceAccount de dentro do cluster.</td></tr>
 </tbody>
 </table>

@@ -41,6 +41,10 @@ func main() {
 		log.Fatal(err)
 	}
 
+	if cfg.ControlWarning != "" {
+		log.Printf("WARNING: %s", cfg.ControlWarning)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -60,6 +64,11 @@ func main() {
 	}
 	g.rebuild()
 	log.Printf("watching %s; %d app(s); idle after %s", strings.Join(cfg.Namespaces, ", "), len(g.snapshot()), cfg.IdleTimeout)
+	if g.controlsEnabled() {
+		log.Print("manual controls on: /control/ needs the control token")
+	} else {
+		log.Print("manual controls off: no control token")
+	}
 
 	if cfg.UIDir != "" {
 		if _, err := os.Stat(cfg.UIDir); err != nil {
@@ -88,6 +97,7 @@ func main() {
 
 	<-ctx.Done()
 	log.Print("shutting down")
+	g.load.stop() // a load test does not outlive the gateway
 	shutdown, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	for _, s := range servers {
