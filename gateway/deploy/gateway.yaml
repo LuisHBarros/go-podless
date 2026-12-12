@@ -29,7 +29,7 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: GATEWAY_NAMESPACES
-              value: "default,books"   # books: the example app (example-app.yaml)
+              value: "default"
             - name: GATEWAY_IDLE_TIMEOUT
               value: "10m"
             - name: GATEWAY_WAKE_TIMEOUT

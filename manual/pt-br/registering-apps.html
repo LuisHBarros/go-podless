@@ -20,18 +20,17 @@
 <h1>Registrando um app</h1>
 <p class="lede">Qualquer Deployment pode dormir. Basta um label, duas annotations e um Service com o mesmo nome.</p>
 <h2>O mínimo</h2>
-<p>Este é o app de exemplo do <a href="https://github.com/LuisHBarros/go-podless/blob/main/gateway/deploy/example-app.yaml"><code>example-app.yaml</code></a>, cortado nas partes que importam:</p>
+<p>Este é um app de exemplo, <code>books</code>, cortado nas partes que importam. O repositório não traz manifests de apps: os seus ficam junto com a configuração do seu cluster.</p>
 <pre><code>apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: books
-  namespace: books
   labels:
     gateway: enabled                       # adesão ao gateway
   annotations:
     gateway/host: books.site.com
     gateway/port: "8000"
-    gateway/replicas: "4"
+    gateway/replicas: "3"
     kubernetes.io/description: "Book catalog (FastAPI)"
 spec:
   replicas: 0                              # começa dormindo
@@ -41,14 +40,13 @@ apiVersion: v1
 kind: Service
 metadata:
   name: books                              # mesmo nome do Deployment
-  namespace: books
 spec:
   selector:
     app: books
   ports:
     - port: 8000
       targetPort: 8000</code></pre>
-<p>Aplique, e em instantes o gateway registra no log <code>books/books: published at books.site.com → …</code>. Pronto.</p>
+<p>Aplique, e em instantes o gateway registra no log <code>default/books: published at books.site.com → …</code>. Pronto.</p>
 <h2>As annotations</h2>
 <table>
 <thead><tr><th>Annotation</th><th>Obrigatória</th><th>O que faz</th></tr></thead>
@@ -71,7 +69,7 @@ spec:
 <li>outro app já pegou esse hostname;</li>
 <li>o selector dele é inválido.</li>
 </ul>
-<p>Procure linhas como <code>missing gateway/host and gateway/port annotations; ignored</code> ou <code>host books.site.com already belongs to books/books; ignored</code> em <code>kubectl logs deploy/gateway</code>.</p>
+<p>Procure linhas como <code>missing gateway/host and gateway/port annotations; ignored</code> ou <code>host books.site.com already belongs to default/books; ignored</code> em <code>kubectl logs deploy/gateway</code>.</p>
 <aside class="note"><p>O app precisa estar num namespace que o gateway observa. De fábrica, só o <code>default</code>. Veja <a href="namespaces.html">Mais namespaces</a>.</p></aside>
 </article>
 </main>
