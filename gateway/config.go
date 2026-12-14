@@ -90,12 +90,8 @@ func loadConfig(lookupEnv func(string) (string, bool)) (config, error) {
 		}
 		c.NodePort = n
 	}
-	if v := getenv("GATEWAY_MAX_WAKE_WAITERS"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			return c, fmt.Errorf("GATEWAY_MAX_WAKE_WAITERS=%q: use a positive integer, such as 500", v)
-		}
-		c.MaxWakeWaiters = n
+	if err := positiveInt("GATEWAY_MAX_WAKE_WAITERS", getenv("GATEWAY_MAX_WAKE_WAITERS"), &c.MaxWakeWaiters); err != nil {
+		return c, err
 	}
 	for key, dst := range map[string]*time.Duration{
 		"GATEWAY_IDLE_TIMEOUT":       &c.IdleTimeout,
@@ -115,6 +111,19 @@ func loadConfig(lookupEnv func(string) (string, bool)) (config, error) {
 		*dst = d
 	}
 	return c, nil
+}
+
+// positiveInt sets *dst from v, a positive integer. An empty v leaves *dst as it is.
+func positiveInt(key, v string, dst *int) error {
+	if v == "" {
+		return nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return fmt.Errorf("%s=%q: use a positive integer, such as 500", key, v)
+	}
+	*dst = n
+	return nil
 }
 
 // controlToken reads the token for the /control/ routes. Any problem turns the controls off and
