@@ -18,6 +18,7 @@ type config struct {
 	NodePort          int           // GATEWAY_NODE_PORT: informational only, shown in /status
 	IdleTimeout       time.Duration // GATEWAY_IDLE_TIMEOUT: time without requests before scaling to 0
 	WakeTimeout       time.Duration // GATEWAY_WAKE_TIMEOUT: how long a request waits for the pod to come up
+	MaxWakeWaiters    int           // GATEWAY_MAX_WAKE_WAITERS: requests that may wait on cold starts at once, all apps together
 	ReapInterval      time.Duration // GATEWAY_REAP_INTERVAL: how often to look for idle apps
 	DiscoveryInterval time.Duration // GATEWAY_DISCOVERY_INTERVAL: cache resync (changes arrive immediately via watch)
 	MetricsTTL        time.Duration // GATEWAY_METRICS_TTL: cache for metrics-server data
@@ -29,6 +30,12 @@ type config struct {
 	// ControlWarning explains why a configured token was not used, for the startup log.
 	ControlWarning string
 }
+
+// defaultMaxWakeWaiters caps the requests held while apps wake up. Each one costs about 25 KiB
+// (two goroutines, the connection's buffers and the request), so 500 is about 12 MiB, which leaves
+// room under the manifest's 128 MiB limit. It stays above the dashboard load test's top
+// concurrency (maxLoadConcurrency), so a load test on a sleeping app is never turned away.
+const defaultMaxWakeWaiters = 500
 
 // minControlToken is the shortest token accepted. A short token could be guessed, so the
 // controls stay off instead of running with it.
@@ -42,6 +49,7 @@ func defaultConfig() config {
 		NodePort:          30080,
 		IdleTimeout:       10 * time.Minute,
 		WakeTimeout:       time.Minute,
+		MaxWakeWaiters:    defaultMaxWakeWaiters,
 		ReapInterval:      30 * time.Second,
 		DiscoveryInterval: 15 * time.Second,
 		MetricsTTL:        10 * time.Second,
@@ -82,6 +90,9 @@ func loadConfig(lookupEnv func(string) (string, bool)) (config, error) {
 		}
 		c.NodePort = n
 	}
+	if err := positiveInt("GATEWAY_MAX_WAKE_WAITERS", getenv("GATEWAY_MAX_WAKE_WAITERS"), &c.MaxWakeWaiters); err != nil {
+		return c, err
+	}
 	for key, dst := range map[string]*time.Duration{
 		"GATEWAY_IDLE_TIMEOUT":       &c.IdleTimeout,
 		"GATEWAY_WAKE_TIMEOUT":       &c.WakeTimeout,
@@ -100,6 +111,19 @@ func loadConfig(lookupEnv func(string) (string, bool)) (config, error) {
 		*dst = d
 	}
 	return c, nil
+}
+
+// positiveInt sets *dst from v, a positive integer. An empty v leaves *dst as it is.
+func positiveInt(key, v string, dst *int) error {
+	if v == "" {
+		return nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return fmt.Errorf("%s=%q: use a positive integer, such as 500", key, v)
+	}
+	*dst = n
+	return nil
 }
 
 // controlToken reads the token for the /control/ routes. Any problem turns the controls off and

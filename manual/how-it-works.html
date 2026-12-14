@@ -44,7 +44,7 @@
 <thead><tr><th>Status</th><th>When</th></tr></thead>
 <tbody>
 <tr><td><code>404</code></td><td>No app is registered for that hostname.</td></tr>
-<tr><td><code>503</code> + <code>Retry-After: 5</code></td><td>The app didn't become ready within <code>GATEWAY_WAKE_TIMEOUT</code> (1 minute by default).</td></tr>
+<tr><td><code>503</code> + <code>Retry-After: 5</code></td><td>The app didn't become ready within <code>GATEWAY_WAKE_TIMEOUT</code> (1 minute by default), or <code>GATEWAY_MAX_WAKE_WAITERS</code> requests (500 by default) were already waiting on cold starts.</td></tr>
 <tr><td><code>502</code></td><td>The app failed while the gateway was proxying to it.</td></tr>
 </tbody>
 </table>

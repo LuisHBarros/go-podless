@@ -25,6 +25,7 @@
 <tr><td><code>GATEWAY_NAMESPACES</code></td><td><code>default</code></td><td>Namespaces a observar, separados por vírgula. Cada um precisa de RBAC; veja <a href="namespaces.html">Mais namespaces</a>.</td></tr>
 <tr><td><code>GATEWAY_IDLE_TIMEOUT</code></td><td><code>10m</code></td><td>Tempo sem requisições até um app ser escalado para 0.</td></tr>
 <tr><td><code>GATEWAY_WAKE_TIMEOUT</code></td><td><code>1m</code></td><td>Quanto tempo uma requisição espera pelo app antes de desistir com <code>503</code>.</td></tr>
+<tr><td><code>GATEWAY_MAX_WAKE_WAITERS</code></td><td><code>500</code></td><td>Quantas requisições podem esperar cold starts ao mesmo tempo, somando todos os apps. As demais recebem <code>503</code> com <code>Retry-After: 5</code> na hora. Cada requisição esperando custa cerca de 25 KiB.</td></tr>
 <tr><td><code>GATEWAY_REAP_INTERVAL</code></td><td><code>30s</code></td><td>De quanto em quanto tempo os apps ociosos são verificados.</td></tr>
 <tr><td><code>GATEWAY_DISCOVERY_INTERVAL</code></td><td><code>15s</code></td><td>Resync dos informers. As mudanças chegam na hora pelo watch de qualquer forma.</td></tr>
 <tr><td><code>GATEWAY_METRICS_TTL</code></td><td><code>10s</code></td><td>Por quanto tempo os dados do metrics-server ficam em cache, por namespace.</td></tr>
