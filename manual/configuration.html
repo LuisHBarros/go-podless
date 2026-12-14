@@ -25,6 +25,7 @@
 <tr><td><code>GATEWAY_NAMESPACES</code></td><td><code>default</code></td><td>Comma-separated namespaces to watch. Each one needs RBAC; see <a href="namespaces.html">More namespaces</a>.</td></tr>
 <tr><td><code>GATEWAY_IDLE_TIMEOUT</code></td><td><code>10m</code></td><td>Time without requests before an app is scaled to 0.</td></tr>
 <tr><td><code>GATEWAY_WAKE_TIMEOUT</code></td><td><code>1m</code></td><td>How long a request waits for its app before giving up with <code>503</code>.</td></tr>
+<tr><td><code>GATEWAY_MAX_WAKE_WAITERS</code></td><td><code>500</code></td><td>How many requests may wait on cold starts at once, across all apps. The rest get <code>503</code> with <code>Retry-After: 5</code> right away. Each waiting request costs about 25 KiB.</td></tr>
 <tr><td><code>GATEWAY_REAP_INTERVAL</code></td><td><code>30s</code></td><td>How often idle apps are checked.</td></tr>
 <tr><td><code>GATEWAY_DISCOVERY_INTERVAL</code></td><td><code>15s</code></td><td>Informer resync. Changes arrive immediately through the watch anyway.</td></tr>
 <tr><td><code>GATEWAY_METRICS_TTL</code></td><td><code>10s</code></td><td>How long metrics-server data is cached, per namespace.</td></tr>

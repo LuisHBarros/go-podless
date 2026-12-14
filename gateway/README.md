@@ -55,7 +55,7 @@ once the slices are gone.
 
 ## Wake-up
 
-`wake()` holds the app's `scaling` mutex while it decides:
+`wake()` decides under the app's `scaling` mutex:
 
 1. **Fast path:** if the app is not marked `down` and the cache shows a ready replica, it returns at
    once.
@@ -67,6 +67,24 @@ once the slices are gone.
 The first request does the scaling. Requests that come in while it runs wait on the mutex, then find
 the scale already ≥ 1 and make no update. `TestColdStartConcurrent` sends 20 parallel requests of
 1 MiB each to a sleeping app. It expects every one to return 200, with exactly one `UpdateScale` call.
+
+### Cap on waiting requests
+
+A waiting request is a goroutine and an open connection, about 25 KiB in all, held for up to
+`GATEWAY_WAKE_TIMEOUT`. A burst against a sleeping app could hold enough of them to push the gateway
+past its 128 MiB limit, so `gateway.waiting` counts them across all apps and stops at
+`GATEWAY_MAX_WAKE_WAITERS` (default 500):
+
+- The fast path takes the mutex with `TryLock` and needs no slot. A running app is never turned away.
+- Any request that may wait, on the mutex or in `waitReady()`, takes a slot first and gives it back
+  when `wake()` returns.
+- With every slot taken, the request gets `503` with `Retry-After: 5` at once. The rejections are
+  logged at most once a minute, with a count.
+
+500 is about 12 MiB of waiting requests and stays above the dashboard load test's top concurrency
+(200). `TestColdStartWaiterCap` fills a cap of 3, checks that the fourth request gets `503` without
+waiting while a running app still answers `200`, then wakes the app and checks that the three are
+served and their slots freed.
 
 ## Idle shutdown and the `down` flag
 

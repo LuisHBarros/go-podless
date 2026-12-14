@@ -82,7 +82,8 @@ func (g *gateway) controlAuth(next http.Handler) http.Handler {
 		// Comparing hashes keeps the comparison constant-time and hides the token's length.
 		sum := sha256.Sum256([]byte(strings.TrimSpace(got)))
 		if !ok || subtle.ConstantTimeCompare(sum[:], want[:]) != 1 {
-			g.authFailures.note()
+			// Nothing taken from the request goes into the log, so a caller cannot forge log lines.
+			g.authFailures.note("control: rejected %d request(s) with a missing or wrong token")
 			w.Header().Set("WWW-Authenticate", `Bearer realm="go-podless"`)
 			controlError(w, http.StatusUnauthorized, "missing or wrong control token")
 			return
@@ -210,21 +211,22 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// failureLog logs rejected tokens at most once a minute, with a count, so a scan cannot flood the log.
+// failureLog logs a repeated failure at most once a minute, with a count, so a scan or a burst
+// cannot flood the log.
 type failureLog struct {
 	mu     sync.Mutex
 	last   time.Time
 	missed int
 }
 
-func (f *failureLog) note() {
+// note counts one failure. format takes the count as its only verb.
+func (f *failureLog) note(format string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.missed++
 	if time.Since(f.last) < time.Minute {
 		return
 	}
-	// Nothing taken from the request goes into the log, so a caller cannot forge log lines.
-	log.Printf("control: rejected %d request(s) with a missing or wrong token", f.missed)
+	log.Printf(format, f.missed)
 	f.last, f.missed = time.Now(), 0
 }

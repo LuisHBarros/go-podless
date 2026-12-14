@@ -144,6 +144,11 @@ type gateway struct {
 
 	authFailures failureLog // rejected /control/ tokens, logged at most once a minute
 
+	// waiting counts requests held while an app wakes up, across all apps. Each one is a
+	// goroutine and an open connection, so cfg.MaxWakeWaiters caps it to bound memory.
+	waiting    atomic.Int64
+	turnedAway failureLog // requests answered 503 because waiting was full, logged at most once a minute
+
 	load loadTester // load tests started from the dashboard (loadtest.go)
 	// loadTarget overrides the address load tests are sent to; nil means the gateway's own app
 	// port on the loopback address. Set in tests.
@@ -333,6 +338,12 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "service stopped by the administrator", http.StatusServiceUnavailable)
 		return
 	}
+	if errors.Is(err, errTooManyWaiters) {
+		g.turnedAway.note("cold start: answered %d request(s) with 503 because GATEWAY_MAX_WAKE_WAITERS requests were already waiting")
+		w.Header().Set("Retry-After", "5")
+		http.Error(w, "service is starting; try again shortly", http.StatusServiceUnavailable)
+		return
+	}
 	if err != nil {
 		if r.Context().Err() == nil {
 			log.Printf("%s: did not wake up: %v", a.key(), err)
@@ -368,22 +379,54 @@ func (g *gateway) cachedReady(a *app) bool {
 
 // wake makes sure the app has a ready replica. On the common path (app running)
 // it only reads the cache; the API is called only when scaling is needed.
+//
+// A request that has to wait, for the scale call or for the pod, first takes a slot from
+// g.waiting. With every slot taken it gets errTooManyWaiters at once instead of waiting.
 func (g *gateway) wake(ctx context.Context, a *app) error {
+	// Fast path. TryLock fails only while another request scales the app or the reaper checks
+	// it; that request may have to wait, so it goes the slow way and takes a slot.
+	if a.scaling.TryLock() {
+		ready, err := g.readyLocked(a)
+		a.scaling.Unlock()
+		if ready || err != nil {
+			return err
+		}
+	}
+	if !g.admitWaiter() {
+		return errTooManyWaiters
+	}
+	defer g.waiting.Add(-1)
+
 	a.scaling.Lock()
-	if a.held() == 0 {
+	ready, err := g.readyLocked(a)
+	if ready || err != nil {
 		a.scaling.Unlock()
-		return errHeldStopped
+		return err
 	}
-	if !a.down.Load() && g.cachedReady(a) {
-		a.scaling.Unlock()
-		return nil
-	}
-	err := g.scaleUp(ctx, a)
+	err = g.scaleUp(ctx, a)
 	a.scaling.Unlock()
 	if err != nil {
 		return err
 	}
 	return g.waitReady(ctx, a)
+}
+
+// readyLocked reports whether the app can take the request now. Call with a.scaling held.
+func (g *gateway) readyLocked(a *app) (bool, error) {
+	if a.held() == 0 {
+		return false, errHeldStopped
+	}
+	return !a.down.Load() && g.cachedReady(a), nil
+}
+
+// admitWaiter takes a slot in g.waiting, or reports false when all cfg.MaxWakeWaiters are taken.
+// The caller gives the slot back with g.waiting.Add(-1).
+func (g *gateway) admitWaiter() bool {
+	if g.waiting.Add(1) > int64(g.cfg.MaxWakeWaiters) {
+		g.waiting.Add(-1)
+		return false
+	}
+	return true
 }
 
 // waitReady waits for the cache to show a ready replica and the Service port to accept connections.
@@ -421,6 +464,9 @@ func wakeReplicas(d *appsv1.Deployment) int32 {
 
 // errHeldStopped: the app was stopped by hand and stays at 0 until released.
 var errHeldStopped = errors.New("stopped by hand")
+
+// errTooManyWaiters: cfg.MaxWakeWaiters requests are already waiting on cold starts.
+var errTooManyWaiters = errors.New("too many requests waiting on a cold start")
 
 // scaleUp wakes the Deployment with gateway/replicas replicas (default 1), or with the manual
 // hold when there is one. It

@@ -30,7 +30,9 @@ Internet ─────────▶ Caddy ───────────�
 4. If the app is at 0 replicas, the gateway scales it to `gateway/replicas` (default 1). It waits until
    a replica is ready and the Service port accepts a TCP connection, then forwards the request. If
    that takes longer than `GATEWAY_WAKE_TIMEOUT`, the client gets `503` with `Retry-After: 5`.
-   Concurrent requests to a sleeping app share a single scale call.
+   Concurrent requests to a sleeping app share a single scale call. At most
+   `GATEWAY_MAX_WAKE_WAITERS` requests (500 by default, all apps together) wait at once; the rest get
+   `503` with `Retry-After: 5` right away, so a burst cannot run the gateway out of memory.
 5. An app with no requests in flight and no traffic for `GATEWAY_IDLE_TIMEOUT` (default 10 min) is
    scaled back to 0.
 
@@ -197,6 +199,7 @@ These are environment variables on the gateway container
 | `GATEWAY_NAMESPACES` | `default` | Comma-separated namespaces to watch. Each needs the Role and RoleBinding from `rbac.yaml` (copy them and change only `metadata.namespace`). |
 | `GATEWAY_IDLE_TIMEOUT` | `10m` | Time without requests before an app is scaled to 0. |
 | `GATEWAY_WAKE_TIMEOUT` | `1m` | How long a request waits for its app before a `503`. |
+| `GATEWAY_MAX_WAKE_WAITERS` | `500` | Requests that may wait on cold starts at once, across all apps. Past it, `503` with `Retry-After: 5` at once. Each waiting request costs about 25 KiB. |
 | `GATEWAY_REAP_INTERVAL` | `30s` | How often idle apps are checked. |
 | `GATEWAY_DISCOVERY_INTERVAL` | `15s` | Informer resync. Changes arrive immediately through the watch anyway. |
 | `GATEWAY_METRICS_TTL` | `10s` | Cache time for metrics-server data, per namespace. |
@@ -209,7 +212,7 @@ These are environment variables on the gateway container
 | `GATEWAY_CONTROL_TOKEN` | *(unset)* | The same token as a plain variable, for local runs. Setting both turns the controls off. |
 | `KUBECONFIG` | *(unset)* | Use this kubeconfig instead of the in-cluster ServiceAccount. |
 
-Durations use Go syntax (`30s`, `10m`) and must be positive. An invalid value stops the gateway at
+Durations use Go syntax (`30s`, `10m`) and must be positive, and so must `GATEWAY_MAX_WAKE_WAITERS`. An invalid value stops the gateway at
 startup.
 
 ## Admin endpoints (`:8081`)

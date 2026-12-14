@@ -350,6 +350,73 @@ func TestWakeTimeout(t *testing.T) {
 	if a.counters().active != 0 {
 		t.Error("active counter did not return to 0")
 	}
+	if n := h.g.waiting.Load(); n != 0 {
+		t.Errorf("%d cold-start slot(s) still taken after the timeout", n)
+	}
+}
+
+func TestColdStartWaiterCap(t *testing.T) {
+	h := newHarness(t, []string{"default"},
+		deployment("default", "books", "books.site.com", "8000", 0, 0),
+		deployment("default", "photos", "photos.site.com", "8000", 1, 1),
+	)
+	h.autoBoot = false // books stays down until the test marks it ready
+	h.g.cfg.MaxWakeWaiters = 3
+	h.g.cfg.WakeTimeout = 10 * time.Second
+
+	// Fill the cap with requests waiting on books.
+	codes := make(chan int, 3)
+	for range 3 {
+		go func() { codes <- h.do("books.site.com", "/", "").Code }()
+	}
+	eventually(t, "3 requests waiting", func() bool { return h.g.waiting.Load() == 3 })
+
+	// The next one is turned away at once, with Retry-After.
+	start := time.Now()
+	w := h.do("books.site.com", "/", "")
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") != "5" {
+		t.Fatalf("overflow: status %d, Retry-After %q", w.Code, w.Header().Get("Retry-After"))
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("overflow took %s to be answered; it should not wait", d)
+	}
+	if n := h.g.waiting.Load(); n != 3 {
+		t.Errorf("waiting = %d after the overflow, want 3", n)
+	}
+
+	// A running app needs no slot, so the full cap does not touch it.
+	if w := h.do("photos.site.com", "/", ""); w.Code != 200 {
+		t.Errorf("running app while the cap is full: %d", w.Code)
+	}
+
+	// books comes up: the admitted requests are served and give their slots back.
+	eventually(t, "books scaled up", func() bool { return h.updates.Load() == 1 })
+	obj, err := h.cs.Tracker().Get(deploymentsGVR, "default", "books")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := obj.(*appsv1.Deployment).DeepCopy()
+	d.Spec.Replicas = ptr(int32(1))
+	d.Status.ReadyReplicas = 1
+	if err := h.cs.Tracker().Update(deploymentsGVR, d, "default"); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		select {
+		case c := <-codes:
+			if c != 200 {
+				t.Errorf("admitted request: %d, want 200", c)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("admitted requests were not served after the app came up")
+		}
+	}
+	if n := h.g.waiting.Load(); n != 0 {
+		t.Errorf("waiting = %d after the cold start, want 0", n)
+	}
+	if w := h.do("books.site.com", "/", ""); w.Code != 200 {
+		t.Errorf("after the cold start: %d", w.Code)
+	}
 }
 
 func TestReaper(t *testing.T) {
@@ -581,6 +648,20 @@ func TestConfig(t *testing.T) {
 	if strings.Join(c.Namespaces, ",") != "default,personal" || c.IdleTimeout != 5*time.Minute || c.UIDir != "" || c.Addr != ":8080" {
 		t.Errorf("%+v", c)
 	}
+	if c.MaxWakeWaiters != defaultMaxWakeWaiters {
+		t.Errorf("MaxWakeWaiters = %d, want the default %d", c.MaxWakeWaiters, defaultMaxWakeWaiters)
+	}
+	env["GATEWAY_MAX_WAKE_WAITERS"] = "25"
+	if c, err := loadConfig(func(k string) (string, bool) { v, ok := env[k]; return v, ok }); err != nil || c.MaxWakeWaiters != 25 {
+		t.Errorf("GATEWAY_MAX_WAKE_WAITERS=25: %d, %v", c.MaxWakeWaiters, err)
+	}
+	for _, bad := range []string{"0", "-1", "many"} {
+		env["GATEWAY_MAX_WAKE_WAITERS"] = bad
+		if _, err := loadConfig(func(k string) (string, bool) { v, ok := env[k]; return v, ok }); err == nil {
+			t.Errorf("GATEWAY_MAX_WAKE_WAITERS=%q should fail", bad)
+		}
+	}
+	delete(env, "GATEWAY_MAX_WAKE_WAITERS")
 	env["GATEWAY_WAKE_TIMEOUT"] = "ten"
 	if _, err := loadConfig(func(k string) (string, bool) { v, ok := env[k]; return v, ok }); err == nil {
 		t.Error("invalid duration should fail")
